@@ -1,0 +1,159 @@
+# ==============================================================================
+# 1. Operating System & Filesystem Artifacts
+# ==============================================================================
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ==============================================================================
+# 2. Editors & Local IDE Configurations
+# ==============================================================================
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# ==============================================================================
+# 3. Python Runtime, Build Artifacts & Virtual Environments
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# ==============================================================================
+# 4. Code Quality, Type Checking & Test Harness Caches
+# ==============================================================================
+.cache
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.mypy_cache/
+.pytype/
+.ruff_cache/
+
+# ==============================================================================
+# 5. Interactive Notebooks (IPython / Jupyter)
+# ==============================================================================
+.ipynb_checkpoints/
+*-checkpoint.ipynb
+
+# ==============================================================================
+# 6. Environment Credentials & Security Secrets
+# ==============================================================================
+.env
+*.env
+.env.*
+*.key
+*.pem
+*.cert
+*.pfx
+
+# ==============================================================================
+# 7. Project Backups, Ephemeral Workspaces & Intake Staging
+# ==============================================================================
+*.bk
+*.bak
+
+# Isolated project Safe Backups (preserve directory structure via .gitkeep)
+archive/backups_*/*
+!archive/backups_*/.gitkeep
+backups/*
+!backups/.gitkeep
+
+# Ephemeral runtime directories (preserve directories via .gitkeep)
+download/*
+!download/.gitkeep
+temp/*
+!temp/.gitkeep
+gtemp/*
+!gtemp/.gitkeep
+logs/*
+!logs/.gitkeep
+reports/*
+!reports/.gitkeep
+
+# Exclude staged evaluation miplets while allowing core prompts
+prompts/core/miplets/
+
+# ==============================================================================
+# 8. Production Data Store, Database & Baseline Setup Whitelist
+# ==============================================================================
+# Universal database file ignores (sqlite3 / temporary journals / locks)
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+*.sqlite-journal
+data/db/
+
+# Ignore dynamic runtime data by default
+data/*
+!data/.gitkeep
+
+# Track directory hierarchy via .gitkeep sentinels
+!data/db/
+!data/db/.gitkeep
+!data/intake/
+!data/intake/**/
+!data/intake/**/.gitkeep
+
+# Whitelist canonical shared reference datasets and system profiles
+!data/profiles/
+!data/profiles/**
+!data/reference/
+!data/reference/**
+
+# Whitelist baseline setup datasets (locations and sites)
+!data/setup/
+!data/setup/**
+
+# Whitelist canonical intake schemas and system skills
+!schemas/
+!schemas/**
+!.skills/
+!.skills/**
+
+# Operator profile isolation (keep private)
+glenn_profile.json
+data/profiles/glenn_profile.json
