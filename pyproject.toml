@@ -20,6 +20,9 @@ dev = [
     "ruff>=0.6.0",
 ]
 
+[project.scripts]
+gdr = "gen_desk_tools.radon_report.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
