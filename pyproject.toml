@@ -25,6 +25,7 @@ gdb = "gen_desk_tools.backup_mgr.cli:main"
 gd-gaps = "gen_desk_tools.coverage_gaps.cli:main"
 gdradon = "gen_desk_tools.radon_report.cli:main"
 gd-struct = "gen_desk_tools.structure.cli:main"
+gdrm = "gen_desk_tools.readme_gen.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
