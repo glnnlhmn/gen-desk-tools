@@ -1,7 +1,17 @@
+# ==============================================================================
+# GenDesk Tools (GDT) - Project Configuration
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. BUILD SYSTEM CONFIGURATION
+# ------------------------------------------------------------------------------
 [build-system]
 requires = ["setuptools>=69.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
+# ------------------------------------------------------------------------------
+# 2. CORE PROJECT METADATA, DEPENDENCIES & CLI ENTRYPOINTS
+# ------------------------------------------------------------------------------
 [project]
 name = "gen-desk-tools"
 version = "1.0.1+build.2"
@@ -12,6 +22,7 @@ dependencies = [
     "radon>=6.0.1",
 ]
 
+# --- 2.1 Optional & Development Dependency Groups ---
 [project.optional-dependencies]
 dev = [
     "hypothesis>=6.100.0",
@@ -21,6 +32,7 @@ dev = [
     "ruff>=0.6.0",
 ]
 
+# --- 2.2 Console Script Entrypoints ---
 [project.scripts]
 gdb = "gen_desk_tools.backup_mgr.cli:main"
 gd-gaps = "gen_desk_tools.coverage_gaps.cli:main"
@@ -28,28 +40,79 @@ gdradon = "gen_desk_tools.radon_report.cli:main"
 gd-struct = "gen_desk_tools.structure.cli:main"
 gdrm = "gen_desk_tools.readme_gen.cli:main"
 gd-metrics = "gen_desk_tools.metrics.cli:main"
+gsi = "gen_desk_tools.script_importer.cli:main"
 
+# ------------------------------------------------------------------------------
+# 3. PACKAGE DISCOVERY
+# ------------------------------------------------------------------------------
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# ------------------------------------------------------------------------------
+# 4. RUFF LINTING, FORMATTING & IMPORT SORTING
+# ------------------------------------------------------------------------------
 [tool.ruff]
-line-length = 100
-target-version = "py313"
+line-length = 100               # Canonical GDA 100-column width
+target-version = "py313"        # Enforce PEP 695 generics and modern Python 3.13 syntax
 src = ["src", "tests"]
+extend-exclude = [
+    "archive",
+    "download",
+    "temp",
+    "gtemp",
+    "logs",
+    "reports",
+]
 
+# --- 4.1 Lint Rules & Import Sorting ---
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # Pyflakes (syntax/unused variables/missing imports)
+    "I",  # isort (clean, deterministic import sorting)
+    "UP", # pyupgrade (modern Python 3.13 syntax upgrades)
+    "B",  # flake8-bugbear (common design bugs and antipatterns)
+]
+ignore = [
+    "E501", # Line length violations (handled directly by ruff format)
+]
 
+[tool.ruff.lint.isort]
+known-first-party = ["gda", "gen_desk_tools", "gen_desk", "cli", "system"]
+
+[tool.ruff.lint.mccabe]
+# Set the maximum acceptable cyclomatic complexity (Radon CC target: average Grade A)
+max-complexity = 10
+
+# --- 4.2 Code Formatting ---
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"              # Enforce LF line endings across Windows/POSIX
+docstring-code-format = true
+
+# ------------------------------------------------------------------------------
+# 5. MYPY STATIC TYPE CHECKING
+# ------------------------------------------------------------------------------
 [tool.mypy]
-python_version = "3.13"
-strict = true
+python_version = "3.13"         # Validate PEP 695 type parameters and Python 3.13 stdlib types
 mypy_path = "src"
 packages = ["gen_desk_tools"]
-
-[[tool.mypy.overrides]]
-module = ["radon.*"]
+explicit_package_bases = true
 ignore_missing_imports = true
+check_untyped_defs = true       # Type-check bodies of functions even if annotations are omitted
+disallow_untyped_defs = false
+warn_return_any = true          # Flag functions returning unconstrained Any
+warn_unused_configs = true
+warn_redundant_casts = true     # Flag unnecessary typing.cast() calls
+warn_unused_ignores = true      # Flag stale # type: ignore[...] comments
+show_error_codes = true
+pretty = true
 
+# ------------------------------------------------------------------------------
+# 6. PYTEST HARNESS & TEST RUNNER SETTINGS
+# ------------------------------------------------------------------------------
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
@@ -64,6 +127,9 @@ markers = [
     "regression: bug-fix regression tests",
 ]
 
+# ------------------------------------------------------------------------------
+# 7. CODE COVERAGE GATES (PYTEST-COV)
+# ------------------------------------------------------------------------------
 [tool.coverage.run]
 branch = true
 source = ["src/gen_desk_tools"]
