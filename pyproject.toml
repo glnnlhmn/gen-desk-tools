@@ -41,6 +41,7 @@ gd-struct = "gen_desk_tools.structure.cli:main"
 gdrm = "gen_desk_tools.readme_gen.cli:main"
 gd-metrics = "gen_desk_tools.metrics.cli:main"
 gsi = "gen_desk_tools.script_importer.cli:main"
+gd-menu = "gen_desk_tools.menu:main"
 
 # ------------------------------------------------------------------------------
 # 3. PACKAGE DISCOVERY
