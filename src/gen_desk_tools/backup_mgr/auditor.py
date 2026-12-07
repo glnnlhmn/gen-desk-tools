@@ -23,9 +23,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from gen_desk_tools.backup_mgr.engine import parse_backup_filename
-from gen_desk_tools.core.workspace import to_posix_rel
+from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "GRACE_DELTA_SECONDS",
@@ -213,7 +213,7 @@ def audit_workspace(
 ) -> dict[AuditStatus, list[AuditRecord]]:
     """Scan archive and protected domains, partitioning records into 4 status sections."""
     root = Path(workspace_root).resolve()
-    archive_root = root / str(cfg.get("workspace", {}).get("archive_dir", "archive"))
+    archive_root = resolve_operational_dir(root, cfg, "archive_dir", "archive")
     current_time = now or datetime.now(UTC).replace(tzinfo=None)
     target_filter = Path(target_rel_path).as_posix().strip("/") if target_rel_path else None
 

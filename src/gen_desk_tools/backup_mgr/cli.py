@@ -31,11 +31,11 @@ from gen_desk_tools.backup_mgr.engine import (
 from gen_desk_tools.backup_mgr.pruner import execute_prune
 from gen_desk_tools.backup_mgr.restorer import restore_batch_from_list, restore_file_entry
 from gen_desk_tools.core.cli import add_common_args
-from gen_desk_tools.core.config import load_gdt_config
+from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import setup_tool_logger
-from gen_desk_tools.core.workspace import resolve_workspace_root
+from gen_desk_tools.core.workspace import resolve_operational_dir
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "build_parser",
@@ -137,7 +137,8 @@ def _handle_target_backup(
         if bk is None:
             print(f"Skipped (outside protected domains): {target_arg}")
             return 1
-        print(f"Backup created: {bk.relative_to(root).as_posix()}")
+        display = bk.relative_to(root).as_posix() if bk.is_relative_to(root) else bk.as_posix()
+        print(f"Backup created: {display}")
         return 0
 
     print(f"Error: Target not found: {target_arg}", file=sys.stderr)
@@ -180,7 +181,7 @@ def _dispatch_flag_actions(
     # --- Retention Pruning ---
     if args.prune:
         actions_executed += 1
-        archive_root = root / str(cfg.get("workspace", {}).get("archive_dir", "archive"))
+        archive_root = resolve_operational_dir(root, cfg, "archive_dir", "archive")
         pruned = execute_prune(archive_root, cfg, logger=logger)
         print(f"Prune completed: {len(pruned)} snapshots removed.")
 
@@ -190,8 +191,12 @@ def _dispatch_flag_actions(
 def run(args: argparse.Namespace) -> int:
     """Execute the requested gdb operations and return a POSIX exit code."""
     try:
-        root = resolve_workspace_root(cfg_root=args.root)
-        cfg = load_gdt_config(root_dir=root, config_path=args.config)
+        root = resolve_project_root(
+            root_dir=args.root,
+            project=args.project,
+            config_path=args.config,
+        )
+        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}")
         return 1

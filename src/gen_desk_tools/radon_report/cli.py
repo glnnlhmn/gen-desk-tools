@@ -5,8 +5,8 @@ Command-line interface entrypoint for GenDesk Radon Report (gdradon).
 Operational Role:
     Exposes structure-aligned CLI flags (-m/--mode, -t/--tests/--include-tests,
     --reports-dir, -n/--min-grade, -o/--output) alongside common GDT flags
-    (-v/--verbose, --debug, --config, --root) to generate combined CC, MI,
-    and RAW reports.
+    (-v/--verbose, --debug, --config, --root, --project) to generate combined
+    CC, MI, and RAW reports.
 
 Functions:
     build_parser: Construct the ArgumentParser for gdradon.
@@ -21,12 +21,12 @@ import sys
 from pathlib import Path
 
 from gen_desk_tools.core.cli import add_common_args
-from gen_desk_tools.core.config import load_gdt_config
+from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import setup_tool_logger
-from gen_desk_tools.core.workspace import resolve_workspace_root
+from gen_desk_tools.core.workspace import resolve_operational_dir
 from gen_desk_tools.radon_report.scanner import MODE_TARGETS, generate_radon_report
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "build_parser",
@@ -46,9 +46,9 @@ def build_parser() -> argparse.ArgumentParser:
         "-m",
         "--mode",
         type=str,
-        default="gd_tools",
+        default=None,
         choices=sorted([*MODE_TARGETS, "all"]),
-        help="Target subsystem mode (default: gd_tools).",
+        help="Target subsystem mode (defaults to project default_mode or gd_tools).",
     )
     parser.add_argument(
         "-t",
@@ -84,27 +84,35 @@ def build_parser() -> argparse.ArgumentParser:
 def run(args: argparse.Namespace) -> int:
     """Execute the Radon report generator and return a POSIX exit code."""
     try:
-        root = resolve_workspace_root(cfg_root=args.root)
-        cfg = load_gdt_config(root_dir=root, config_path=args.config)
+        root = resolve_project_root(
+            root_dir=args.root,
+            project=args.project,
+            config_path=args.config,
+        )
+        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)
         return 1
 
     logger = setup_tool_logger("gdradon", root, cfg, verbose=args.verbose, debug=args.debug)
-    reports_dir = (
-        args.reports_dir
-        if args.reports_dir is not None
-        else Path(str(cfg.get("workspace", {}).get("reports_dir", "reports")))
+    reports_dir = resolve_operational_dir(
+        root,
+        cfg,
+        "reports_dir",
+        "reports",
+        override_dir=args.reports_dir,
     )
+    mode = str(args.mode) if args.mode else str(cfg.get("default_mode", "gd_tools"))
 
     try:
         report_path, line_count = generate_radon_report(
-            mode=args.mode,
+            mode=mode,
             include_tests=args.include_tests,
             workspace_root=root,
             reports_dir=reports_dir,
             min_grade=args.min_grade,
             output_filename=args.output,
+            mode_targets=cfg.get("mode_targets"),
         )
     except Exception as exc:
         logger.error("Failed to generate Radon report: %s", exc)

@@ -27,9 +27,9 @@ from typing import Any, NamedTuple
 from gen_desk_tools.backup_mgr.engine import parse_backup_filename
 from gen_desk_tools.core.backup import atomic_copy, is_protected_domain
 from gen_desk_tools.core.process import run_command
-from gen_desk_tools.core.workspace import to_posix_rel
+from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "BackupCandidate",
@@ -120,7 +120,7 @@ def restore_file_entry(
             logger.warning(msg)
         return False, msg
 
-    archive_root = root_dir / str(cfg.get("workspace", {}).get("archive_dir", "archive"))
+    archive_root = resolve_operational_dir(root_dir, cfg, "archive_dir", "archive")
     candidate = find_latest_archive_backup(posix_rel, archive_root)
 
     if candidate is not None:
