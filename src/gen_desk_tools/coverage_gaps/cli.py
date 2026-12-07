@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from gen_desk_tools.core.cli import add_common_args
-from gen_desk_tools.core.config import load_gdt_config
-from gen_desk_tools.core.workspace import resolve_workspace_root
+from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
+from gen_desk_tools.core.workspace import resolve_operational_dir
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "build_parser",
@@ -73,13 +74,23 @@ def build_parser() -> argparse.ArgumentParser:
 def run(args: argparse.Namespace) -> int:
     """Execute coverage gap extraction and return a POSIX exit code."""
     try:
-        root = resolve_workspace_root(cfg_root=args.root)
-        cfg = load_gdt_config(root_dir=root, config_path=args.config)
+        root = resolve_project_root(
+            root_dir=args.root,
+            project=args.project,
+            config_path=args.config,
+        )
+        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)
         return 1
 
-    output_dir = args.output_dir or str(cfg.get("workspace", {}).get("reports_dir", "reports"))
+    output_dir = resolve_operational_dir(
+        root,
+        cfg,
+        "reports_dir",
+        "reports",
+        override_dir=Path(args.output_dir) if args.output_dir else None,
+    )
     gap_input = args.flag_gap if args.flag_gap is not None else args.gap
 
     try:

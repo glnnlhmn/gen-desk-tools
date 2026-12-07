@@ -17,6 +17,7 @@ Functions:
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from gen_desk_tools.core.backup import atomic_write_text
@@ -29,7 +30,7 @@ from gen_desk_tools.core.workspace import (
     resolve_report_path,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "DEFAULT_MAX_DEPTH",
@@ -124,9 +125,13 @@ def generate_structure_report(
     workspace_root: Path | str = ".",
     reports_dir: Path | str = "reports",
     max_depth: int = DEFAULT_MAX_DEPTH,
+    mode_targets: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Path, int]:
     """Generate a workspace structure report and write it atomically to reports_dir."""
     root = Path(workspace_root).resolve()
+    active_targets: Mapping[str, Sequence[str]] = (
+        mode_targets if mode_targets is not None else MODE_TARGETS
+    )
     output_lines: list[str] = []
 
     if mode == "all":
@@ -137,8 +142,8 @@ def generate_structure_report(
         output_lines.append(".")
         output_lines.extend(build_git_tree(root, max_depth=max_depth))
         filename = "GenDeskStructure_git.txt"
-    elif mode in MODE_TARGETS:
-        src_rel, test_rel = MODE_TARGETS[mode]
+    elif mode in active_targets:
+        src_rel, test_rel = active_targets[mode]
         targets = [src_rel, test_rel] if include_tests else [src_rel]
         for rel in targets:
             target_path = root / rel
@@ -148,7 +153,7 @@ def generate_structure_report(
         suffix = "_tests" if include_tests else ""
         filename = f"GenDeskStructure_{mode}{suffix}.txt"
     else:
-        valid = ", ".join(sorted([*MODE_TARGETS, "all", "git"]))
+        valid = ", ".join(sorted([*active_targets, "all", "git"]))
         raise ValueError(f"Unknown structure mode: '{mode}'. Expected one of: {valid}.")
 
     report_path = resolve_report_path(root, {}, filename, override_dir=Path(reports_dir))

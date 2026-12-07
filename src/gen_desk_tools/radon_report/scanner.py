@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from gen_desk_tools.core.backup import atomic_write_text
 from gen_desk_tools.core.process import run_command
 from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_report_path
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "DEFAULT_MAX_DEPTH",
@@ -73,19 +74,23 @@ def _resolve_mode_targets(
     root: Path,
     *,
     include_tests: bool = False,
+    mode_targets: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[list[str], str]:
     """Resolve existing target paths and default report filename for a given mode."""
+    active_targets: Mapping[str, Sequence[str]] = (
+        mode_targets if mode_targets is not None else MODE_TARGETS
+    )
     if mode == "all":
         existing = [p for p in ("src", "tests") if (root / p).exists()]
         return (existing or ["."]), "GenDeskRadon_all.txt"
-    if mode in MODE_TARGETS:
-        src_rel, test_rel = MODE_TARGETS[mode]
+    if mode in active_targets:
+        src_rel, test_rel = active_targets[mode]
         candidates = [src_rel, test_rel] if include_tests else [src_rel]
         existing = [rel for rel in candidates if (root / rel).exists()]
         suffix = "_tests" if include_tests else ""
         return existing, f"GenDeskRadon_{mode}{suffix}.txt"
 
-    valid = ", ".join(sorted([*MODE_TARGETS, "all"]))
+    valid = ", ".join(sorted([*active_targets, "all"]))
     raise ValueError(f"Unknown radon report mode: '{mode}'. Expected one of: {valid}.")
 
 
@@ -114,10 +119,16 @@ def generate_radon_report(
     reports_dir: Path | str = "reports",
     min_grade: str | None = None,
     output_filename: str | None = None,
+    mode_targets: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[Path, int]:
     """Generate a combined Radon CC/MI/RAW report and write it atomically."""
     root = Path(workspace_root).resolve()
-    targets, default_filename = _resolve_mode_targets(mode, root, include_tests=include_tests)
+    targets, default_filename = _resolve_mode_targets(
+        mode,
+        root,
+        include_tests=include_tests,
+        mode_targets=mode_targets,
+    )
     content = build_combined_radon_report(targets, root, min_grade=min_grade)
     filename = output_filename or default_filename
     report_path = resolve_report_path(root, {}, filename, override_dir=Path(reports_dir))

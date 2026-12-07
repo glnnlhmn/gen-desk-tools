@@ -18,14 +18,16 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from gen_desk_tools.core.cli import add_common_args
-from gen_desk_tools.core.config import load_gdt_config
-from gen_desk_tools.core.workspace import resolve_workspace_root
+from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
+from gen_desk_tools.core.workspace import resolve_operational_dir
 from gen_desk_tools.structure.scanner import DEFAULT_MAX_DEPTH, generate_structure_report
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "build_parser",
@@ -126,26 +128,34 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def resolve_mode(args: argparse.Namespace) -> str:
-    """Return the selected mode, defaulting to 'gda' when no target flag is set."""
-    return str(args.mode) if args.mode else "gda"
+def resolve_mode(args: argparse.Namespace, cfg: Mapping[str, Any] | None = None) -> str:
+    """Return the selected mode, defaulting to project default_mode or 'gda'."""
+    if args.mode:
+        return str(args.mode)
+    return str((cfg or {}).get("default_mode", "gda"))
 
 
 def run(args: argparse.Namespace) -> int:
     """Execute structure report generation and return a POSIX exit code."""
     try:
-        root = resolve_workspace_root(cfg_root=args.root)
-        cfg = load_gdt_config(root_dir=root, config_path=args.config)
+        root = resolve_project_root(
+            root_dir=args.root,
+            project=args.project,
+            config_path=args.config,
+        )
+        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)
         return 1
 
-    reports_dir = (
-        args.reports_dir
-        if args.reports_dir is not None
-        else Path(str(cfg.get("workspace", {}).get("reports_dir", "reports")))
+    reports_dir = resolve_operational_dir(
+        root,
+        cfg,
+        "reports_dir",
+        "reports",
+        override_dir=args.reports_dir,
     )
-    mode = resolve_mode(args)
+    mode = resolve_mode(args, cfg)
 
     try:
         report_file, lines_count = generate_structure_report(
@@ -154,6 +164,7 @@ def run(args: argparse.Namespace) -> int:
             workspace_root=root,
             reports_dir=reports_dir,
             max_depth=int(args.level),
+            mode_targets=cfg.get("mode_targets"),
         )
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
