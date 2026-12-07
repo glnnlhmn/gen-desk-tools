@@ -1,12 +1,6 @@
 """Path: tests/test_gen_desk_tools/test_metrics/test_import_collector.py
 
 Unit, regression, integration, and invariant tests for import_collector.
-
-Operational Role:
-    Verifies AST import extraction, stdlib filtering, GDA unidirectional
-    architectural boundary checks, RARE-06 dynamic/star/relative import
-    resolution, GAP-10 resilience to SyntaxError and non-UTF-8 files,
-    4-tier logging emission, and ImportEdgeRecord immutability.
 """
 
 from __future__ import annotations
@@ -26,7 +20,7 @@ from gen_desk_tools.metrics.collectors.import_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 _IMPORT_LOGGER = "gen_desk_tools.metrics.collectors.import_collector"
 
@@ -41,6 +35,7 @@ _IMPORT_LOGGER = "gen_desk_tools.metrics.collectors.import_collector"
 @pytest.mark.integration
 def test_collect_import_graph_detects_boundary_violations_and_filters_stdlib(
     tmp_path: Path,
+    progress_buffer: tuple[io.StringIO, ProgressReporter],
 ) -> None:
     """Verify stdlib imports are omitted while third-party and boundary violations stay."""
     core_dir = tmp_path / "src" / "gda" / "core"
@@ -55,8 +50,7 @@ def test_collect_import_graph_detects_boundary_violations_and_filters_stdlib(
     )
     (core_dir / "broken.py").write_text("def bad(:\n", encoding="utf-8")
     batches = (BatchDefinition("B1", "gda", "T0", ("src/gda/core",), ()),)
-    buf = io.StringIO()
-    reporter = ProgressReporter(total_stages=1, stream=buf)
+    buf, reporter = progress_buffer
 
     edges = collect_import_graph(tmp_path, batches, progress=reporter)
     by_target = {e.imported_module: e for e in edges}
@@ -72,18 +66,14 @@ def test_collect_import_graph_detects_boundary_violations_and_filters_stdlib(
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Public interface exports, GDA tier allowlist, and non-GDA layers.
+# Note: Public interface exports, GDA and GenDesk Tools layer allowlists.
 # ==========================================================================
 
 
 @pytest.mark.unit
 def test_import_collector_exposes_expected_public_interface() -> None:
     """Verify import_collector exports its expected public symbols."""
-    expected = {
-        "ImportEdgeRecord",
-        "collect_import_graph",
-    }
-    assert expected.issubset(set(import_mod.__all__))
+    assert {"ImportEdgeRecord", "collect_import_graph"}.issubset(set(import_mod.__all__))
 
 
 @pytest.mark.unit
@@ -119,6 +109,50 @@ def test_collect_import_graph_enforces_gda_io_layer_allowlist(tmp_path: Path) ->
     assert by_target["gda.core"].boundary_violation is False
     assert by_target["gda.model"].boundary_violation is True
     assert "gda.io cannot import gda.model" in by_target["gda.model"].violation_reason
+
+
+@pytest.mark.unit
+def test_collect_import_graph_enforces_gen_desk_tools_internal_layers(
+    metrics_workspace: Path,
+) -> None:
+    """Verify DEC-04: gen_desk_tools enforces core -> tools -> menu unidirectional rules."""
+    gdt = metrics_workspace / "src" / "gen_desk_tools"
+    (gdt / "core").mkdir(parents=True)
+    (gdt / "metrics").mkdir(parents=True)
+
+    (gdt / "core" / "bad_core.py").write_text(
+        "from gen_desk_tools.metrics import config\n",
+        encoding="utf-8",
+    )
+    (gdt / "metrics" / "tool_mod.py").write_text(
+        "from gen_desk_tools.core import workspace\nfrom gen_desk_tools import menu\n",
+        encoding="utf-8",
+    )
+    (gdt / "menu.py").write_text(
+        "from gen_desk_tools.core import cli\nfrom gen_desk_tools.metrics import cli as mcli\n",
+        encoding="utf-8",
+    )
+    batches = (BatchDefinition("GDT", "gd_tools", "Tools", ("src/gen_desk_tools",), ()),)
+
+    edges = collect_import_graph(metrics_workspace, batches, progress=None)
+    by_pair = {(e.source_module, e.imported_module): e for e in edges}
+
+    core_to_tools = by_pair[("gen_desk_tools.core.bad_core", "gen_desk_tools.metrics")]
+    assert core_to_tools.source_layer == "gen_desk_tools.core"
+    assert core_to_tools.target_layer == "gen_desk_tools.tools"
+    assert core_to_tools.boundary_violation is True
+    assert (
+        "gen_desk_tools.core cannot import gen_desk_tools.tools" in core_to_tools.violation_reason
+    )
+
+    tools_to_core = by_pair[("gen_desk_tools.metrics.tool_mod", "gen_desk_tools.core")]
+    assert tools_to_core.boundary_violation is False
+
+    menu_to_core = by_pair[("gen_desk_tools.menu", "gen_desk_tools.core")]
+    menu_to_tools = by_pair[("gen_desk_tools.menu", "gen_desk_tools.metrics")]
+    assert menu_to_core.source_layer == "gen_desk_tools.menu"
+    assert menu_to_core.boundary_violation is False
+    assert menu_to_tools.boundary_violation is False
 
 
 # ==========================================================================
@@ -229,8 +263,7 @@ def test_collect_import_graph_emits_info_verbose_and_debug_log_records(
     with caplog.at_level(logging.DEBUG, logger=_IMPORT_LOGGER):
         collect_import_graph(tmp_path, batches, progress=None)
 
-    levels = {record.levelname for record in caplog.records}
-    assert {"INFO", "VERBOSE", "DEBUG"}.issubset(levels)
+    assert {"INFO", "VERBOSE", "DEBUG"}.issubset({r.levelname for r in caplog.records})
 
 
 # ==========================================================================
@@ -239,7 +272,6 @@ def test_collect_import_graph_emits_info_verbose_and_debug_log_records(
 # ==========================================================================
 
 
-# TODO: repair test test_import_edge_record_is_immutable
 @pytest.mark.integrity
 def test_import_edge_record_is_immutable() -> None:
     """Verify ImportEdgeRecord rejects in-place attribute mutation."""

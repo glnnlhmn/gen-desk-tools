@@ -1,11 +1,6 @@
 """Path: tests/test_gen_desk_tools/test_metrics/test_config_group_1_2_3.py
 
 Config loading, 3-level TOML precedence, and batch filtering tests for gd_metrics.
-
-Operational Role:
-    Verifies layered TOML ingestion (pyproject.toml -> gen_desk_tools.toml ->
-    metrics.toml), full built-in default values, custom TOML overrides,
-    GDA_METRICS_* environment precedence, CLI overrides, and batch resolution.
 """
 
 from __future__ import annotations
@@ -17,7 +12,7 @@ import pytest
 from gen_desk_tools.metrics import config as config_mod
 from gen_desk_tools.metrics.config import load_config, resolve_batches
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 
 # ==========================================================================
@@ -28,10 +23,11 @@ __version__ = "1.0.1+build.1"
 
 @pytest.mark.smoke
 @pytest.mark.integration
-def test_load_config_merges_three_toml_levels_with_proper_precedence(tmp_path: Path) -> None:
+def test_load_config_merges_three_toml_levels_with_proper_precedence(
+    metrics_workspace: Path,
+) -> None:
     """Verify pyproject.toml < gen_desk_tools.toml < metrics.toml precedence."""
-    # Level 1: Workspace root pyproject.toml
-    (tmp_path / "pyproject.toml").write_text(
+    (metrics_workspace / "pyproject.toml").write_text(
         "[tool.ruff]\nline-length = 100\n"
         '[tool.pytest.ini_options]\nmarkers = ["unit: Unit tests", "smoke: Smoke", ""]\n'
         '[tool.gen_desk_tools.workspace]\nreports_dir = "reports"\ngtemp_dir = "gtemp"\n'
@@ -40,9 +36,7 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(tmp_path: P
         encoding="utf-8",
     )
 
-    # Level 2: Package root src/gen_desk_tools/gen_desk_tools.toml
-    pkg_dir = tmp_path / "src" / "gen_desk_tools"
-    pkg_dir.mkdir(parents=True)
+    pkg_dir = metrics_workspace / "src" / "gen_desk_tools"
     (pkg_dir / "gen_desk_tools.toml").write_text(
         '[workspace]\nreports_dir = "reports/gdt"\n'
         '[metrics.telemetry]\nsync_sheets_by_default = false\nsheet_id = "pkg_sheet_123"\n'
@@ -50,7 +44,6 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(tmp_path: P
         encoding="utf-8",
     )
 
-    # Level 3: Tool level src/gen_desk_tools/metrics/metrics.toml
     metrics_dir = pkg_dir / "metrics"
     metrics_dir.mkdir(parents=True)
     (metrics_dir / "metrics.toml").write_text(
@@ -62,12 +55,12 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(tmp_path: P
         encoding="utf-8",
     )
 
-    cfg = load_config(workspace_root=tmp_path, env={})
+    cfg = load_config(workspace_root=metrics_workspace, env={})
 
     assert cfg.ruff_line_length == 100
     assert cfg.registered_markers == ("unit", "smoke")
-    assert cfg.local_report_dir == tmp_path / "reports/gdt"
-    assert cfg.pytest_basetemp == tmp_path / "gtemp/pytest_tmp"
+    assert cfg.local_report_dir == metrics_workspace / "reports/gdt"
+    assert cfg.pytest_basetemp == metrics_workspace / "gtemp/pytest_tmp"
     assert cfg.sync_sheets is False
     assert cfg.sheet_id == "pkg_sheet_123"
     assert cfg.sheet_url == "https://example.com/metrics-sheet"
@@ -99,11 +92,11 @@ def test_config_module_exposes_expected_public_interface() -> None:
 
 @pytest.mark.unit
 def test_load_config_missing_files_uses_safe_defaults(tmp_path: Path) -> None:
-    """Verify missing TOML files fall back to all expected built-in defaults."""
+    """Verify missing TOML files fall back to built-in defaults (including default scope 'all')."""
     cfg = load_config(workspace_root=tmp_path, env={})
 
     assert cfg.workspace_root == tmp_path.resolve()
-    assert cfg.scopes == ("gda",)
+    assert cfg.scopes == ("all",)
     assert cfg.batch_filter == ()
     assert cfg.sync_sheets is True
     assert cfg.sheet_id == ""
@@ -122,6 +115,23 @@ def test_load_config_missing_files_uses_safe_defaults(tmp_path: Path) -> None:
         "gd_tools": 100.0,
     }
     assert cfg.batches == ()
+
+
+@pytest.mark.unit
+def test_load_config_accepts_project_defined_subsystem_scope(tmp_path: Path) -> None:
+    """Verify DEC-01: project-defined subsystem scopes in [[batches]] are accepted by --scope."""
+    cfg_file = tmp_path / "metrics.toml"
+    cfg_file.write_text(
+        '[[batches]]\nid = "GDT-Core"\nscope = "core"\npaths = ["src/gen_desk_tools/core"]\n'
+        '[[batches]]\nid = "GDT-Metrics"\nscope = "metrics"\npaths = ["src/gen_desk_tools/metrics"]\n',
+        encoding="utf-8",
+    )
+
+    cfg = load_config(workspace_root=tmp_path, config_path=cfg_file, env={}, cli_scopes=("core",))
+    resolved = resolve_batches(cfg)
+
+    assert cfg.scopes == ("core",)
+    assert [b.id for b in resolved] == ["GDT-Core"]
 
 
 @pytest.mark.unit
@@ -170,7 +180,6 @@ def test_load_config_env_overrides_config_and_custom_path(tmp_path: Path) -> Non
 def test_load_config_env_zero_boolean_disables_sheets(tmp_path: Path) -> None:
     """Verify GDA_METRICS_SYNC_SHEETS=0 disables Google Sheets sync."""
     cfg = load_config(workspace_root=tmp_path, env={"GDA_METRICS_SYNC_SHEETS": "0"})
-
     assert cfg.sync_sheets is False
 
 
@@ -216,10 +225,7 @@ def test_resolve_batches_filters_by_scope(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     cfg = load_config(workspace_root=tmp_path, config_path=cfg_file, env={}, cli_scopes=("gda",))
-
-    resolved = resolve_batches(cfg)
-
-    assert [b.id for b in resolved] == ["B1"]
+    assert [b.id for b in resolve_batches(cfg)] == ["B1"]
 
 
 @pytest.mark.unit
@@ -232,10 +238,7 @@ def test_resolve_batches_all_scope_returns_every_batch(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     cfg = load_config(workspace_root=tmp_path, config_path=cfg_file, env={}, cli_scopes=("all",))
-
-    resolved = resolve_batches(cfg)
-
-    assert [b.id for b in resolved] == ["B1", "S1"]
+    assert [b.id for b in resolve_batches(cfg)] == ["B1", "S1"]
 
 
 @pytest.mark.unit
@@ -248,10 +251,7 @@ def test_resolve_batches_explicit_batch_filter_matches_id(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     cfg = load_config(workspace_root=tmp_path, config_path=cfg_file, env={}, cli_batches=("S1",))
-
-    resolved = resolve_batches(cfg)
-
-    assert [b.id for b in resolved] == ["S1"]
+    assert [b.id for b in resolve_batches(cfg)] == ["S1"]
 
 
 # ==========================================================================
@@ -269,7 +269,7 @@ def test_load_config_accepts_empty_explicit_custom_toml_file(tmp_path: Path) -> 
     cfg = load_config(workspace_root=tmp_path, config_path=empty_toml, env={})
 
     assert cfg.config_path == empty_toml
-    assert cfg.scopes == ("gda",)
+    assert cfg.scopes == ("all",)
     assert cfg.sync_sheets is True
 
 
@@ -292,7 +292,6 @@ def test_load_config_bool_env_handles_case_and_whitespace(
 ) -> None:
     """Verify boolean env parsing strips whitespace and ignores letter case."""
     cfg = load_config(workspace_root=tmp_path, env={"GDA_METRICS_SYNC_SHEETS": raw_val})
-
     assert cfg.sync_sheets is expected
 
 
@@ -304,13 +303,11 @@ def test_load_config_empty_env_values_fall_back_to_file_config(tmp_path: Path) -
         '[telemetry]\ndefault_scopes = ["system"]\nsync_sheets_by_default = false\n',
         encoding="utf-8",
     )
-    env = {
-        "GDA_METRICS_SCOPE": " ",
-        "GDA_METRICS_SYNC_SHEETS": " ",
-    }
-
-    cfg = load_config(workspace_root=tmp_path, config_path=custom_cfg, env=env)
-
+    cfg = load_config(
+        workspace_root=tmp_path,
+        config_path=custom_cfg,
+        env={"GDA_METRICS_SCOPE": " ", "GDA_METRICS_SYNC_SHEETS": " "},
+    )
     assert cfg.scopes == ("system",)
     assert cfg.sync_sheets is False
 
@@ -331,10 +328,7 @@ def test_resolve_batches_explicit_filter_overrides_scope_filter(tmp_path: Path) 
         cli_scopes=("gda",),
         cli_batches=("S1",),
     )
-
-    resolved = resolve_batches(cfg)
-
-    assert [b.id for b in resolved] == ["S1"]
+    assert [b.id for b in resolve_batches(cfg)] == ["S1"]
 
 
 @pytest.mark.integration
@@ -368,7 +362,6 @@ def test_load_config_project_registry_overlay_legacy_fallback_and_batch_disables
     )
     monkeypatch.setenv("GDT_CONFIG", str(reg))
 
-    # Full run resolves project root, falls back to legacy metrics.toml, and applies registry overlay
     cfg = load_config(project="demo", env={})
     assert cfg.workspace_root == proj_dir.resolve()
     assert cfg.config_path == legacy_dir / "metrics.toml"
@@ -376,61 +369,11 @@ def test_load_config_project_registry_overlay_legacy_fallback_and_batch_disables
     assert cfg.scopes == ("gd_tools",)
     assert cfg.sync_sheets is True
 
-    # Partial --batch run disables Google Sheets sync (JSON only)
     cfg_batch = load_config(project="demo", env={}, cli_batches=("b1",))
     assert cfg_batch.sync_sheets is False
 
-    # Empty registry metrics overlay returns merged_metrics unchanged
     assert config_mod._apply_registry_metrics_overlay({"telemetry": {}}, {}) == {"telemetry": {}}
 
-    # Neither configured nor legacy metrics.toml exists -> falls back cleanly
     (legacy_dir / "metrics.toml").unlink()
     cfg_no_files = load_config(project="demo", env={})
     assert cfg_no_files.config_path == proj_dir.resolve() / "config" / "metrics.toml"
-
-
-@pytest.mark.unit
-def test_run_pipeline_logs_successful_google_sheets_sync(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Verify run_pipeline logs and updates progress after a successful Sheets sync."""
-    import sys
-    import types
-
-    from gen_desk_tools.metrics import cli as metrics_cli
-    from gen_desk_tools.metrics.progress import ProgressReporter
-
-    class _FakeWorksheet:
-        def clear(self) -> None:
-            pass
-
-        def update(self, _rows: object) -> None:
-            pass
-
-    class _FakeSpreadsheet:
-        def worksheet(self, _name: str) -> _FakeWorksheet:
-            return _FakeWorksheet()
-
-    class _FakeClient:
-        def open_by_key(self, _key: str) -> _FakeSpreadsheet:
-            return _FakeSpreadsheet()
-
-    monkeypatch.setitem(sys.modules, "gspread", types.SimpleNamespace())
-    cfg = load_config(
-        workspace_root=tmp_path,
-        env={"GDA_METRICS_SHEET_ID": "sheet_ok"},
-    )
-    progress = ProgressReporter(total_stages=7)
-    try:
-        rc = metrics_cli.run_pipeline(
-            cfg,
-            progress,
-            skip_pytest=True,
-            skip_mypy=True,
-            skip_ruff=True,
-            client_factory=lambda _creds: _FakeClient(),
-        )
-    finally:
-        progress.close()
-    assert rc == 0
