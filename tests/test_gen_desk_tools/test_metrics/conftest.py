@@ -44,7 +44,7 @@ from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.exporters.payload_builders import build_sheet_payloads
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "FakeGspreadClient",
@@ -54,7 +54,6 @@ __all__ = [
     "make_batch",
     "metrics_workspace",
     "progress_buffer",
-    "sample_payloads",
 ]
 
 
@@ -162,42 +161,10 @@ def build_sample_payloads() -> dict[str, list[list[Any]]]:
             (hotspot,),
         ),
         FileRadonMetrics(
-            "B1",
-            "src/b.py",
-            20,
-            10,
-            10,
-            2,
-            1,
-            2,
-            30.0,
-            80.0,
-            "A",
-            2.0,
-            2,
-            "A",
-            "F ok:1",
-            0,
-            (),
+            "B1", "src/b.py", 20, 10, 10, 2, 1, 2, 30.0, 80.0, "A", 2.0, 2, "A", "F ok:1", 0, ()
         ),
         FileRadonMetrics(
-            "B2",
-            "src/c.py",
-            10,
-            5,
-            8,
-            1,
-            0,
-            1,
-            12.5,
-            90.0,
-            "A",
-            1.0,
-            1,
-            "A",
-            "F simple:1",
-            0,
-            (),
+            "B2", "src/c.py", 10, 5, 8, 1, 0, 1, 12.5, 90.0, "A", 1.0, 1, "A", "F simple:1", 0, ()
         ),
     )
     cov_map = {
@@ -277,9 +244,3 @@ def progress_buffer() -> tuple[io.StringIO, ProgressReporter]:
     stream = io.StringIO()
     reporter = ProgressReporter(total_stages=1, verbose=True, stream=stream)
     return stream, reporter
-
-
-@pytest.fixture
-def sample_payloads() -> dict[str, list[list[Any]]]:
-    """Return canonical 9-tab telemetry matrices for exporter and payload tests."""
-    return build_sample_payloads()

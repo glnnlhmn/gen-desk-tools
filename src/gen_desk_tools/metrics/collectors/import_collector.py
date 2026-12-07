@@ -6,8 +6,8 @@ Operational Role:
     Parses non-stdlib imports across all scoped Python modules (including
     multi-level relative, star, and string-literal dynamic imports), maps
     source and target modules to architectural subsystem layers, and flags
-    unidirectional GDA dependency boundary violations with 4-tier diagnostic
-    logging and syntax/encoding resilience.
+    unidirectional GDA and GenDesk Tools dependency boundary violations
+    with 4-tier diagnostic logging and syntax/encoding resilience.
 
 Classes:
     ImportEdgeRecord: Single directed import edge with boundary evaluation.
@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "ImportEdgeRecord",
@@ -38,7 +38,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-# Ordered from most specific to most general so sub-layers match before "gda".
+# Ordered from most specific to most general so sub-layers match before parent packages.
 _LAYER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("gda.core", "gda.core"),
     ("gda.enums", "gda.enums"),
@@ -48,12 +48,15 @@ _LAYER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("gda", "gda.other"),
     ("cli", "cli"),
     ("system", "system"),
+    ("gen_desk_tools.core", "gen_desk_tools.core"),
+    ("gen_desk_tools.menu", "gen_desk_tools.menu"),
+    ("gen_desk_tools", "gen_desk_tools.tools"),
     ("gen_desk", "gen_desk"),
 )
 
 _INTERNAL_LAYERS = frozenset(layer for _, layer in _LAYER_PREFIXES)
 
-# Unidirectional dependency matrix governing internal GDA package imports.
+# Unidirectional dependency matrix governing internal GDA and GenDesk Tools imports.
 _ALLOWED_INTERNAL_TARGETS: dict[str, frozenset[str]] = {
     "gda.core": frozenset({"gda.core"}),
     "gda.enums": frozenset({"gda.enums"}),
@@ -62,6 +65,11 @@ _ALLOWED_INTERNAL_TARGETS: dict[str, frozenset[str]] = {
     "gda.model": frozenset({"gda.core", "gda.enums", "gda.util", "gda.model"}),
     "gda.other": frozenset(
         {"gda.core", "gda.enums", "gda.io", "gda.util", "gda.model", "gda.other"}
+    ),
+    "gen_desk_tools.core": frozenset({"gen_desk_tools.core"}),
+    "gen_desk_tools.tools": frozenset({"gen_desk_tools.core", "gen_desk_tools.tools"}),
+    "gen_desk_tools.menu": frozenset(
+        {"gen_desk_tools.core", "gen_desk_tools.tools", "gen_desk_tools.menu"}
     ),
 }
 

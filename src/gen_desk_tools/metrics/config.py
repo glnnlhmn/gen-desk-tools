@@ -31,7 +31,7 @@ from typing import Any
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "BatchDefinition",
@@ -147,14 +147,7 @@ def _validate_telemetry_keys(telemetry: Mapping[str, Any]) -> None:
 
 
 def _parse_bool_env(value: str) -> bool:
-    """Parse a boolean environment variable string into a strict bool.
-
-    Accepts case-insensitive truthy (1, true, yes, on) and falsy
-    (0, false, no, off) tokens.
-
-    Raises:
-        ValueError: If value does not match a recognized boolean token.
-    """
+    """Parse a boolean environment variable string into a strict bool."""
     normalized = value.strip().lower()
     if normalized in {"1", "true", "yes", "on"}:
         return True
@@ -201,13 +194,13 @@ def _parse_batches(config_data: Mapping[str, Any]) -> tuple[BatchDefinition, ...
     return tuple(parsed)
 
 
-def _validate_scopes(scopes: tuple[str, ...]) -> tuple[str, ...]:
-    """Validate requested subsystem scopes against VALID_SCOPES.
-
-    Raises:
-        ValueError: If one or more scope names are not in VALID_SCOPES.
-    """
-    invalid = [s for s in scopes if s not in VALID_SCOPES]
+def _validate_scopes(
+    scopes: tuple[str, ...],
+    *,
+    allowed_scopes: frozenset[str] = VALID_SCOPES,
+) -> tuple[str, ...]:
+    """Validate requested subsystem scopes against built-in and project-defined scopes."""
+    invalid = [s for s in scopes if s not in allowed_scopes]
     if invalid:
         msg = f"Unsupported scope(s): {', '.join(invalid)}"
         logger.error(msg)
@@ -219,9 +212,11 @@ def _resolve_scopes(
     telemetry: Mapping[str, Any],
     environ: Mapping[str, str],
     cli_scopes: tuple[str, ...] | None,
+    *,
+    project_scopes: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
     """Resolve and validate effective scopes across config, env, and CLI layers."""
-    default_scopes = tuple(str(s) for s in telemetry.get("default_scopes", ["gda"]))
+    default_scopes = tuple(str(s) for s in telemetry.get("default_scopes", ["all"]))
     env_scope = environ.get("GDA_METRICS_SCOPE", "").strip()
     if env_scope:
         effective = tuple(s.strip() for s in env_scope.split(",") if s.strip())
@@ -229,7 +224,7 @@ def _resolve_scopes(
         effective = default_scopes
     if cli_scopes:
         effective = cli_scopes
-    return _validate_scopes(effective)
+    return _validate_scopes(effective, allowed_scopes=VALID_SCOPES | project_scopes)
 
 
 def _resolve_sync_sheets(
@@ -238,10 +233,7 @@ def _resolve_sync_sheets(
     cli_no_sheets: bool,
     cli_batches: tuple[str, ...] | None = None,
 ) -> bool:
-    """Resolve whether Google Sheets sync is enabled across config, env, and CLI.
-
-    Partial batch runs (--batch) always output JSON only and skip Google Sheets sync.
-    """
+    """Resolve whether Google Sheets sync is enabled across config, env, and CLI."""
     if cli_batches:
         logger.info(
             "Partial batch run requested (--batch); skipping Google Sheets sync (JSON only)."
@@ -277,6 +269,105 @@ def _apply_registry_metrics_overlay(
     return merged_metrics
 
 
+def _resolve_workspace_root_arg(workspace_root: Path | None, project: str | None) -> Path:
+    """Resolve the active workspace root from explicit root, --project, or cwd."""
+    if workspace_root is not None:
+        return workspace_root.resolve()
+    if project is not None:
+        return resolve_project_root(project=project)
+    return Path.cwd().resolve()
+
+
+def _resolve_tool_config_path(root: Path, gdt_metrics_cfg: Any) -> Path:
+    """Resolve the project metrics.toml path with legacy in-package fallback."""
+    configured_rel = (
+        str(gdt_metrics_cfg.get("config", "")).strip() if isinstance(gdt_metrics_cfg, dict) else ""
+    )
+    tool_config_path = (
+        _resolve_path_setting(root, configured_rel)
+        if configured_rel
+        else (root / DEFAULT_CONFIG_REL_PATH)
+    )
+    if not tool_config_path.exists() and configured_rel:
+        legacy_path = root / DEFAULT_CONFIG_REL_PATH
+        if legacy_path.exists():
+            return legacy_path
+    return tool_config_path
+
+
+def _merge_base_toml_layers(
+    root: Path,
+    gdt_cfg: Mapping[str, Any],
+    pyproject_data: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], Path]:
+    """Merge pyproject, package TOML, tool metrics.toml, and registry metrics overlay."""
+    ws_cfg: dict[str, Any] = dict(gdt_cfg.get("workspace", {}))
+    merged_metrics: dict[str, Any] = {}
+
+    pyproject_metrics = pyproject_data.get("tool", {}).get("gen_desk_tools", {}).get("metrics")
+    if isinstance(pyproject_metrics, dict):
+        merged_metrics = deep_merge(merged_metrics, pyproject_metrics)
+
+    pkg_data = _read_toml_file(root / DEFAULT_PACKAGE_CONFIG_REL_PATH)
+    if isinstance(pkg_data.get("workspace"), dict):
+        ws_cfg = deep_merge(ws_cfg, pkg_data["workspace"])
+    if isinstance(pkg_data.get("metrics"), dict):
+        merged_metrics = deep_merge(merged_metrics, pkg_data["metrics"])
+
+    gdt_metrics_cfg = gdt_cfg.get("metrics")
+    tool_config_path = _resolve_tool_config_path(root, gdt_metrics_cfg)
+    tool_data = _read_toml_file(tool_config_path)
+    if tool_data:
+        merged_metrics = deep_merge(merged_metrics, tool_data)
+
+    if isinstance(gdt_metrics_cfg, dict):
+        merged_metrics = _apply_registry_metrics_overlay(merged_metrics, gdt_metrics_cfg)
+
+    return ws_cfg, merged_metrics, tool_config_path
+
+
+def _apply_explicit_config_layer(
+    merged_metrics: dict[str, Any],
+    config_path: Path | None,
+    environ: Mapping[str, str],
+    default_path: Path,
+) -> tuple[dict[str, Any], Path]:
+    """Load and merge an explicit CLI or GDA_METRICS_CONFIG override file if provided."""
+    explicit_path = config_path
+    if explicit_path is None:
+        env_cfg = environ.get("GDA_METRICS_CONFIG", "").strip()
+        explicit_path = Path(env_cfg) if env_cfg else None
+
+    if explicit_path is None:
+        return merged_metrics, default_path
+
+    if not explicit_path.exists():
+        msg = f"Explicit config file not found: {explicit_path}"
+        logger.error(msg)
+        raise FileNotFoundError(msg)
+
+    custom_data = _read_toml_file(explicit_path)
+    if custom_data:
+        merged_metrics = deep_merge(merged_metrics, custom_data)
+    return merged_metrics, explicit_path
+
+
+def _parse_coverage_gates(merged_metrics: Mapping[str, Any]) -> dict[str, float]:
+    """Build subsystem coverage thresholds from defaults overlaid with TOML gates."""
+    gates = dict(DEFAULT_COVERAGE_GATES)
+    try:
+        gates.update(
+            {
+                str(k): float(v)
+                for k, v in merged_metrics.get("gates", {}).get("coverage", {}).items()
+            }
+        )
+    except (TypeError, ValueError) as exc:
+        logger.error("Invalid coverage gate value in configuration: %s", exc)
+        raise ValueError(f"Invalid coverage gate value: {exc}") from exc
+    return gates
+
+
 def load_config(
     workspace_root: Path | None = None,
     config_path: Path | None = None,
@@ -299,113 +390,44 @@ def load_config(
         6. GDA_METRICS_* environment variables & explicit CLI override arguments
     """
     # --- Layer 0: Resolve Root & Validate Environment Keys ---
-    if workspace_root is not None:
-        root = workspace_root.resolve()
-    elif project is not None:
-        root = resolve_project_root(project=project)
-    else:
-        root = Path.cwd().resolve()
-
+    root = _resolve_workspace_root_arg(workspace_root, project)
     environ = os.environ if env is None else env
     logger.info("Loading gd_metrics configuration for workspace: %s", root)
     _validate_env_keys(environ)
 
-    # --- Layer 1: Workspace pyproject.toml & Core GDT Defaults ---
+    # --- Layers 1-5: Layered TOML & Explicit Override Resolution ---
     gdt_cfg = load_gdt_config(root_dir=root, project=project)
     pyproject_data = _read_toml_file(root / "pyproject.toml")
-    ws_cfg: dict[str, Any] = dict(gdt_cfg.get("workspace", {}))
-
-    merged_metrics: dict[str, Any] = {}
-    pyproject_metrics = pyproject_data.get("tool", {}).get("gen_desk_tools", {}).get("metrics")
-    if isinstance(pyproject_metrics, dict):
-        merged_metrics = deep_merge(merged_metrics, pyproject_metrics)
-
-    # --- Layer 2: Package Root (src/gen_desk_tools/gen_desk_tools.toml) ---
-    pkg_config_path = root / DEFAULT_PACKAGE_CONFIG_REL_PATH
-    pkg_data = _read_toml_file(pkg_config_path)
-    if isinstance(pkg_data.get("workspace"), dict):
-        ws_cfg = deep_merge(ws_cfg, pkg_data["workspace"])
-    if isinstance(pkg_data.get("metrics"), dict):
-        merged_metrics = deep_merge(merged_metrics, pkg_data["metrics"])
-
-    # --- Layer 3: Tool Level (Project config/metrics.toml or Legacy Fallback) ---
-    gdt_metrics_cfg = gdt_cfg.get("metrics")
-    configured_rel = (
-        str(gdt_metrics_cfg.get("config", "")).strip() if isinstance(gdt_metrics_cfg, dict) else ""
+    ws_cfg, merged_metrics, tool_config_path = _merge_base_toml_layers(
+        root, gdt_cfg, pyproject_data
     )
-    tool_config_path = (
-        _resolve_path_setting(root, configured_rel)
-        if configured_rel
-        else (root / DEFAULT_CONFIG_REL_PATH)
+    merged_metrics, resolved_config_path = _apply_explicit_config_layer(
+        merged_metrics, config_path, environ, tool_config_path
     )
-    if not tool_config_path.exists() and configured_rel:
-        legacy_path = root / DEFAULT_CONFIG_REL_PATH
-        if legacy_path.exists():
-            tool_config_path = legacy_path
-
-    tool_data = _read_toml_file(tool_config_path)
-    if tool_data:
-        merged_metrics = deep_merge(merged_metrics, tool_data)
-
-    # --- Layer 4: Multi-Project Registry Metrics Overlay ---
-    if isinstance(gdt_metrics_cfg, dict):
-        merged_metrics = _apply_registry_metrics_overlay(merged_metrics, gdt_metrics_cfg)
-
-    # --- Layer 5: Optional Explicit Custom TOML Override ---
-    explicit_path = config_path
-    if explicit_path is None:
-        env_cfg = environ.get("GDA_METRICS_CONFIG", "").strip()
-        explicit_path = Path(env_cfg) if env_cfg else None
-
-    if explicit_path is not None:
-        if not explicit_path.exists():
-            msg = f"Explicit config file not found: {explicit_path}"
-            logger.error(msg)
-            raise FileNotFoundError(msg)
-        custom_data = _read_toml_file(explicit_path)
-        if custom_data:
-            merged_metrics = deep_merge(merged_metrics, custom_data)
-        resolved_config_path = explicit_path
-    else:
-        resolved_config_path = tool_config_path
-
     logger.log(VERBOSE, "Active metrics config path resolved to: %s", resolved_config_path)
 
-    # --- Validate Telemetry & Parse Tool Baselines ---
+    # --- Validate Telemetry, Batches & Tool Baselines ---
     telemetry = merged_metrics.get("telemetry", {})
     _validate_telemetry_keys(telemetry)
+    batches = _parse_batches(merged_metrics)
+    project_scopes = frozenset(b.scope for b in batches)
 
     default_reports_dir = str(ws_cfg.get("reports_dir", "reports"))
     default_basetemp = f"{ws_cfg.get('gtemp_dir', 'gtemp')}/pytest_tmp"
-
-    ruff_cfg = pyproject_data.get("tool", {}).get("ruff", {})
-    ruff_line_length = int(ruff_cfg.get("line-length", 100))
+    ruff_line_length = int(pyproject_data.get("tool", {}).get("ruff", {}).get("line-length", 100))
     registered_markers = _parse_markers(pyproject_data)
-
-    # Start from built-in subsystem gates, then overlay merged TOML overrides.
-    gates = dict(DEFAULT_COVERAGE_GATES)
-    try:
-        gates.update(
-            {
-                str(k): float(v)
-                for k, v in merged_metrics.get("gates", {}).get("coverage", {}).items()
-            }
-        )
-    except (TypeError, ValueError) as exc:
-        logger.error("Invalid coverage gate value in configuration: %s", exc)
-        raise ValueError(f"Invalid coverage gate value: {exc}") from exc
+    gates = _parse_coverage_gates(merged_metrics)
 
     # --- Layer 6: Resolve Scopes, Sync & Sheet Targets ---
-    effective_scopes = _resolve_scopes(telemetry, environ, cli_scopes)
+    effective_scopes = _resolve_scopes(
+        telemetry, environ, cli_scopes, project_scopes=project_scopes
+    )
     sync_sheets = _resolve_sync_sheets(telemetry, environ, cli_no_sheets, cli_batches=cli_batches)
 
     sheet_id = environ.get("GDA_METRICS_SHEET_ID", str(telemetry.get("sheet_id", ""))).strip()
     sheet_url = environ.get("GDA_METRICS_SHEET_URL", str(telemetry.get("sheet_url", ""))).strip()
     if cli_sheet_url:
         sheet_url = cli_sheet_url.strip()
-
-    google_creds = environ.get("GDA_METRICS_GOOGLE_CREDS", "").strip()
-    batches = _parse_batches(merged_metrics)
 
     logger.debug(
         "Resolved MetricsConfig: scopes=%s, sync_sheets=%s, batches=%d",
@@ -414,7 +436,6 @@ def load_config(
         len(batches),
     )
 
-    # --- Assemble Immutable Runtime Config ---
     return MetricsConfig(
         workspace_root=root,
         config_path=resolved_config_path,
@@ -423,7 +444,7 @@ def load_config(
         sync_sheets=sync_sheets,
         sheet_id=sheet_id,
         sheet_url=sheet_url,
-        google_creds_path=google_creds,
+        google_creds_path=environ.get("GDA_METRICS_GOOGLE_CREDS", "").strip(),
         write_local_report=bool(telemetry.get("write_local_report", True)),
         local_report_dir=_resolve_path_setting(
             root, str(telemetry.get("local_report_dir", default_reports_dir))
@@ -439,14 +460,7 @@ def load_config(
 
 
 def resolve_batches(config: MetricsConfig) -> tuple[BatchDefinition, ...]:
-    """Filter configured batches by active scopes and optional explicit batch IDs.
-
-    Explicit batch_filter IDs take precedence over scope filtering and require
-    every requested ID to exist in config.batches.
-
-    Raises:
-        ValueError: If any ID in config.batch_filter is not defined in config.batches.
-    """
+    """Filter configured batches by active scopes and optional explicit batch IDs."""
     # --- Explicit Batch ID Selection ---
     if config.batch_filter:
         wanted = set(config.batch_filter)

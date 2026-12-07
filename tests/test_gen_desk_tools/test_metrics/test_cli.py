@@ -1,13 +1,6 @@
 """Path: tests/test_gen_desk_tools/test_metrics/test_cli.py
 
 Unit, regression, integration, and invariant tests for gen_desk_tools.metrics.cli and __main__.
-
-Operational Role:
-    Verifies CLI argument parsing, 7-stage telemetry pipeline orchestration,
-    __main__ import/runpy behavior, GAP-05 pre-flight validation before
-    expensive stages execute, RARE-03 isolated multi-run execution, clean
-    exit codes on exporter failures, 4-tier diagnostic logging, and progress
-    log handle cleanup on errors.
 """
 
 from __future__ import annotations
@@ -22,11 +15,11 @@ from typing import Any
 import pytest
 
 from gen_desk_tools.metrics import cli as cli_mod
-from gen_desk_tools.metrics.cli import main, run_pipeline
+from gen_desk_tools.metrics.cli import build_parser, main, run_pipeline
 from gen_desk_tools.metrics.config import load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 _CLI_LOGGER = "gen_desk_tools.metrics.cli"
 
@@ -56,6 +49,9 @@ class _DummyClient:
     def open_by_url(self, _url: str) -> _DummySpreadsheet:
         return _DummySpreadsheet()
 
+    def open_by_key(self, _key: str) -> _DummySpreadsheet:
+        return _DummySpreadsheet()
+
 
 class _DeniedClient:
     """gspread client double raising a bare PermissionError."""
@@ -72,11 +68,13 @@ class _DeniedClient:
 
 @pytest.mark.smoke
 @pytest.mark.integration
-def test_cli_main_runs_full_pipeline_with_sheets_and_skip_flags(tmp_path: Path) -> None:
+def test_cli_main_runs_full_pipeline_with_sheets_and_skip_flags(
+    metrics_workspace: Path,
+) -> None:
     """Verify main() executes all 7 stages with mocked Sheets sync and skip flags."""
-    (tmp_path / "src" / "gda" / "core").mkdir(parents=True)
-    (tmp_path / "src" / "gda" / "core" / "mod.py").write_text("x = 1\n", encoding="utf-8")
-    cfg_dir = tmp_path / "src" / "gen_desk_tools" / "metrics"
+    (metrics_workspace / "src" / "gda" / "core").mkdir(parents=True)
+    (metrics_workspace / "src" / "gda" / "core" / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    cfg_dir = metrics_workspace / "src" / "gen_desk_tools" / "metrics"
     cfg_dir.mkdir(parents=True)
     (cfg_dir / "metrics.toml").write_text(
         '[telemetry]\ndefault_scopes = ["gda"]\nsync_sheets_by_default = true\n'
@@ -88,7 +86,7 @@ def test_cli_main_runs_full_pipeline_with_sheets_and_skip_flags(tmp_path: Path) 
     exit_code = main(
         [
             "--root",
-            str(tmp_path),
+            str(metrics_workspace),
             "--scope",
             "gda",
             "--batch",
@@ -104,7 +102,7 @@ def test_cli_main_runs_full_pipeline_with_sheets_and_skip_flags(tmp_path: Path) 
     )
 
     assert exit_code == 0
-    assert (tmp_path / "reports" / "gd_metrics_report.json").exists()
+    assert (metrics_workspace / "reports" / "gd_metrics_report.json").exists()
 
 
 @pytest.mark.integration
@@ -116,15 +114,7 @@ def test_cli_main_runs_with_all_collectors_and_no_sheets_no_local_report(tmp_pat
         encoding="utf-8",
     )
 
-    exit_code = main(
-        [
-            "--root",
-            str(tmp_path),
-            "--config",
-            str(cfg_file),
-            "--no-sheets",
-        ]
-    )
+    exit_code = main(["--root", str(tmp_path), "--config", str(cfg_file), "--no-sheets"])
 
     assert exit_code == 0
     assert not (tmp_path / "reports" / "gd_metrics_report.json").exists()
@@ -165,7 +155,7 @@ def test_module_main_guard_executes_cleanly_via_runpy(
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Public interface exports and RARE-03 isolated multi-run execution.
+# Note: Public interface exports, parser flags, Sheets sync, and isolated runs.
 # ==========================================================================
 
 
@@ -176,16 +166,42 @@ def test_cli_module_exposes_expected_public_interface() -> None:
     assert expected.issubset(set(cli_mod.__all__))
 
 
+@pytest.mark.unit
+def test_build_parser_accepts_project_and_custom_subsystem_scopes() -> None:
+    """Verify DEC-01: build_parser accepts --project and project-defined --scope values."""
+    args = build_parser().parse_args(
+        ["--project", "gen-desk-tools", "--scope", "core", "--scope", "metrics"]
+    )
+    assert args.project == "gen-desk-tools"
+    assert args.scope == ["core", "metrics"]
+
+
+@pytest.mark.unit
+def test_run_pipeline_logs_successful_google_sheets_sync(tmp_path: Path) -> None:
+    """Verify run_pipeline logs and updates progress after a successful Sheets sync."""
+    cfg = load_config(workspace_root=tmp_path, env={"GDA_METRICS_SHEET_ID": "sheet_ok"})
+    progress = ProgressReporter(total_stages=7)
+    try:
+        rc = run_pipeline(
+            cfg,
+            progress,
+            skip_pytest=True,
+            skip_mypy=True,
+            skip_ruff=True,
+            client_factory=lambda _creds: _DummyClient(),
+        )
+    finally:
+        progress.close()
+    assert rc == 0
+
+
 @pytest.mark.integration
 def test_cli_main_supports_isolated_basetemp_across_multiple_runs(tmp_path: Path) -> None:
     """Verify RARE-03: separate workspace/basetemp runs isolate outputs cleanly."""
-    run_a = tmp_path / "run_a"
-    run_b = tmp_path / "run_b"
+    run_a, run_b = tmp_path / "run_a", tmp_path / "run_b"
     run_a.mkdir()
     run_b.mkdir()
-
-    cfg_a = run_a / "metrics.toml"
-    cfg_b = run_b / "metrics.toml"
+    cfg_a, cfg_b = run_a / "metrics.toml", run_b / "metrics.toml"
     cfg_a.write_text(
         '[telemetry]\nsync_sheets_by_default = false\nlocal_report_dir = "out_a"\n'
         'pytest_basetemp = "basetemp_a"\n',
@@ -197,15 +213,18 @@ def test_cli_main_supports_isolated_basetemp_across_multiple_runs(tmp_path: Path
         encoding="utf-8",
     )
 
-    code_a = main(
-        ["--root", str(run_a), "--config", str(cfg_a), "--no-pytest", "--no-mypy", "--no-ruff"]
+    assert (
+        main(
+            ["--root", str(run_a), "--config", str(cfg_a), "--no-pytest", "--no-mypy", "--no-ruff"]
+        )
+        == 0
     )
-    code_b = main(
-        ["--root", str(run_b), "--config", str(cfg_b), "--no-pytest", "--no-mypy", "--no-ruff"]
+    assert (
+        main(
+            ["--root", str(run_b), "--config", str(cfg_b), "--no-pytest", "--no-mypy", "--no-ruff"]
+        )
+        == 0
     )
-
-    assert code_a == 0
-    assert code_b == 0
     assert (run_a / "out_a" / "gd_metrics_report.json").is_file()
     assert (run_b / "out_b" / "gd_metrics_report.json").is_file()
     assert not (run_a / "out_b" / "gd_metrics_report.json").exists()
@@ -233,15 +252,7 @@ def test_cli_main_fails_fast_before_collectors_when_sheets_enabled_without_targe
     monkeypatch.setattr(cli_mod, "collect_radon_metrics", _boom_radon)
 
     with caplog.at_level(logging.ERROR, logger=_CLI_LOGGER):
-        exit_code = main(
-            [
-                "--root",
-                str(tmp_path),
-                "--no-pytest",
-                "--no-mypy",
-                "--no-ruff",
-            ]
-        )
+        exit_code = main(["--root", str(tmp_path), "--no-pytest", "--no-mypy", "--no-ruff"])
 
     assert exit_code != 0
     assert called_stages == []
@@ -303,8 +314,7 @@ def test_cli_main_emits_info_verbose_and_debug_log_records(
         )
 
     assert exit_code == 0
-    levels = {record.levelname for record in caplog.records}
-    assert {"INFO", "VERBOSE", "DEBUG"}.issubset(levels)
+    assert {"INFO", "VERBOSE", "DEBUG"}.issubset({record.levelname for record in caplog.records})
 
 
 @pytest.mark.regression
@@ -326,20 +336,7 @@ def test_cli_main_closes_progress_reporter_when_pipeline_raises(
     monkeypatch.setattr(ProgressReporter, "close", _tracked_close)
     monkeypatch.setattr(cli_mod, "resolve_batches", _fail_batches)
 
-    cfg = load_config(workspace_root=tmp_path, env={})
-    assert cfg.workspace_root == tmp_path.resolve()
-
     with pytest.raises(RuntimeError, match="stage 1 failure"):
-        main(
-            [
-                "--root",
-                str(tmp_path),
-                "--no-sheets",
-                "--no-pytest",
-                "--no-mypy",
-                "--no-ruff",
-            ]
-        )
+        main(["--root", str(tmp_path), "--no-sheets", "--no-pytest", "--no-mypy", "--no-ruff"])
 
     assert closed == [True]
-    assert callable(run_pipeline)

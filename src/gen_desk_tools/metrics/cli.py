@@ -36,13 +36,13 @@ from gen_desk_tools.metrics.collectors.mypy_collector import MypyDiagnostic, run
 from gen_desk_tools.metrics.collectors.pytest_analyzer import analyze_pytest_suite
 from gen_desk_tools.metrics.collectors.radon_collector import collect_radon_metrics
 from gen_desk_tools.metrics.collectors.ruff_collector import RuffDiagnostic, run_ruff_check
-from gen_desk_tools.metrics.config import VALID_SCOPES, MetricsConfig, load_config, resolve_batches
+from gen_desk_tools.metrics.config import MetricsConfig, load_config, resolve_batches
 from gen_desk_tools.metrics.exporters.payload_builders import build_sheet_payloads
 from gen_desk_tools.metrics.exporters.report_exporter import write_local_json_report
 from gen_desk_tools.metrics.exporters.sheets_exporter import sync_to_google_sheets
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = ["build_parser", "main", "run_pipeline"]
 
@@ -59,9 +59,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--scope",
         action="append",
-        choices=sorted(VALID_SCOPES),
         default=None,
-        help="Subsystem scope to evaluate (default from config.toml: gda).",
+        help="Subsystem scope to evaluate (default: all; validated against project config).",
     )
     parser.add_argument(
         "--batch",
@@ -220,12 +219,7 @@ def main(
     *,
     client_factory: Callable[[str], Any] | None = None,
 ) -> int:
-    """Parse CLI arguments, execute the telemetry pipeline, and return a POSIX exit code.
-
-    Args:
-        argv: Optional argument list; defaults to sys.argv[1:] when None.
-        client_factory: Optional gspread client factory forwarded to run_pipeline.
-    """
+    """Parse CLI arguments, execute the telemetry pipeline, and return a POSIX exit code."""
     args = build_parser().parse_args(argv)
     config = load_config(
         workspace_root=args.root,
