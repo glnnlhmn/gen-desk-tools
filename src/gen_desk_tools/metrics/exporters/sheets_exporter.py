@@ -6,7 +6,8 @@ Operational Role:
     Authenticates with gspread (service account or OAuth), opens the configured
     target spreadsheet by URL or key, and clears/creates and updates each
     telemetry worksheet tab with 4-tier diagnostic logging, transient retry
-    handling, 50,000-character cell truncation, and actionable error diagnostics.
+    handling (timeouts, connection drops, and HTTP 429 rate limits),
+    50,000-character cell truncation, and actionable error diagnostics.
 
 Functions:
     sync_to_google_sheets: Push all telemetry tabs directly to Google Sheets.
@@ -25,7 +26,7 @@ from gen_desk_tools.metrics.config import MetricsConfig
 from gen_desk_tools.metrics.exporters.payload_builders import TAB_NAMES, build_sheet_payloads
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "TAB_NAMES",
@@ -74,6 +75,14 @@ def _format_exception_detail(exc: BaseException) -> str:
     if not detail and exc.__cause__ is not None:
         detail = str(exc.__cause__).strip()
     return f" ({detail})" if detail else ""
+
+
+def _is_transient_update_error(exc: BaseException) -> bool:
+    """Return True when exc represents a retryable network timeout or HTTP 429 quota error."""
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    detail = str(exc)
+    return "429" in detail or "RESOURCE_EXHAUSTED" in detail
 
 
 def _open_target_spreadsheet(
@@ -137,12 +146,14 @@ def _update_worksheet_with_retry(
     synced_count: int,
     total_tabs: int,
 ) -> None:
-    """Push sanitized rows to a worksheet with bounded retries on transient errors."""
+    """Push sanitized rows to a worksheet with bounded retries on transient/429 errors."""
     for attempt in range(1, _MAX_UPDATE_ATTEMPTS + 1):  # pragma: no branch
         try:
             ws.update(rows)
             return
-        except (TimeoutError, ConnectionError) as exc:
+        except Exception as exc:
+            if not _is_transient_update_error(exc):
+                raise
             if attempt < _MAX_UPDATE_ATTEMPTS:
                 logger.debug(
                     "Transient error updating tab '%s' (attempt %d/%d): %s",

@@ -8,7 +8,8 @@ Operational Role:
     GAP-01 target-not-found diagnostics, GAP-02 auth/permission handling,
     GAP-03 transient retry and partial-sync reporting, GAP-04
     worksheet-lookup error discrimination, RARE-04 50k-char cell truncation,
-    empty-tab safety, and 4-tier logging emission.
+    RARE-05 HTTP 429 rate-limit retry/timeout handling, empty-tab safety,
+    and 4-tier logging emission.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from gen_desk_tools.metrics.exporters import sheets_exporter as sheets_mod
 from gen_desk_tools.metrics.exporters.sheets_exporter import sync_to_google_sheets
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.4"
 
 _SHEETS_LOGGER = "gen_desk_tools.metrics.exporters.sheets_exporter"
 
@@ -270,7 +271,7 @@ def test_sync_to_google_sheets_truncates_cells_exceeding_50k_chars(tmp_path: Pat
 
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: GAP-01 missing sheet, GAP-02 auth/permission, GAP-03 retry, GAP-04 lookup.
+# Note: GAP-01..04, RARE-05 HTTP 429/timeout retry, and non-transient passthrough.
 # ==========================================================================
 
 
@@ -414,6 +415,30 @@ def test_sync_to_google_sheets_retries_transient_update_errors_and_reports_parti
     assert ws1.update_attempts == 2
     assert ws2.update_attempts == 3
     assert any(r.levelname == "ERROR" for r in caplog.records)
+
+
+@pytest.mark.regression
+def test_sync_to_google_sheets_retries_http_429_rate_limit_and_propagates_non_transient(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify RARE-05: HTTP 429 quota errors retry while non-transient errors propagate."""
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    cfg = load_config(workspace_root=tmp_path, env={"GDA_METRICS_SHEET_ID": "key_429"})
+    ws1 = _FakeWorksheet("Tab1", fail_updates=[RuntimeError("APIError: [429]: RESOURCE_EXHAUSTED")])
+    ws2 = _FakeWorksheet("Tab2", fail_updates=[ValueError("malformed payload")])
+    sheet = _FakeSpreadsheet(existing={"Tab1": ws1, "Tab2": ws2})
+    client = _FakeClient(spreadsheet=sheet)
+
+    with pytest.raises(ValueError, match="malformed payload"):
+        sync_to_google_sheets(
+            cfg,
+            {"Tab1": [["ok"]], "Tab2": [["bad"]]},
+            client_factory=lambda _creds: client,
+        )
+
+    assert ws1.update_attempts == 2
+    assert ws2.update_attempts == 1
 
 
 @pytest.mark.regression
