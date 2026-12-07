@@ -4,8 +4,8 @@ Shared CLI argument registration and interactive confirmation helpers for GDT.
 
 Operational Role:
     Provides standardized argparse flag registration (-v/--verbose, --debug,
-    --config, --root, --prompts) and safe interactive prompt helpers shared
-    across all GenDesk Tools subpackages and the interactive menu.
+    --config, --root, --project, --prompts) and safe interactive prompt
+    helpers shared across all GenDesk Tools subpackages and the interactive menu.
 
 Functions:
     add_common_args: Register standard GDT CLI flags on an ArgumentParser.
@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "add_common_args",
@@ -28,7 +28,7 @@ __all__ = [
 
 
 def add_common_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
-    """Register standard GDT flags (-v/--verbose, --debug, --config, --root, --prompts)."""
+    """Register standard GDT flags (-v/--verbose, --debug, --config, --root, --project, --prompts)."""
     parser.add_argument(
         "-v",
         "--verbose",
@@ -51,6 +51,12 @@ def add_common_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional workspace root directory override.",
+    )
+    parser.add_argument(
+        "--project",
+        type=str,
+        default=None,
+        help="Target project name from gen_desk_tools.toml (defaults to registry default_project).",
     )
     parser.add_argument(
         "--prompts",

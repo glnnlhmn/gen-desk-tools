@@ -1,0 +1,123 @@
+# Path: gen_desk_tools.toml
+# ==============================================================================
+# GenDesk Tools (GDT) - Multi-Project Configuration Registry
+# Governs project roots, local operational hubs, backup routing, and per-project
+# tool manifests across gen-desk and gen-desk-tools.
+# ==============================================================================
+
+default_project = "gen-desk"
+
+# ------------------------------------------------------------------------------
+# 1. GLOBAL DEFAULTS (Inherited by all projects unless overridden)
+# ------------------------------------------------------------------------------
+[logging]
+log_level = "INFO"
+
+[retention]
+max_versions = 5
+max_age_days = 90
+
+# Single shared local intake inbox for gsi (files route to the matching project)
+[script_importer]
+download_dir = "C:/gen_desk_local/download"
+
+# ------------------------------------------------------------------------------
+# 2. PROJECT: gen-desk (Genealogy Workspace)
+# ------------------------------------------------------------------------------
+[projects.gen-desk]
+root = "G:/My Drive/genealogy-workspace"
+default_mode = "gda"
+
+[projects.gen-desk.workspace]
+archive_dir = "C:/gen_desk_local/archive/gen-desk"
+logs_dir = "C:/gen_desk_local/logs/gen-desk"
+reports_dir = "C:/gen_desk_local/reports/gen-desk"
+gtemp_dir = "C:/gen_desk_local/gtemp"
+
+[projects.gen-desk.mode_targets]
+gda = ["src/gda", "tests/test_gda"]
+gen_desk = ["src/gen_desk", "tests/test_gen_desk"]
+system = ["src/system", "tests/test_system"]
+cli = ["src/cli", "tests/test_cli"]
+src = ["src", "tests"]
+
+[projects.gen-desk.code_domains]
+protected_domains = ["src", "tests", "schemas", "data/setup"]
+
+[projects.gen-desk.backup_routing]
+"src/gda" = "backups_gda"
+"tests/test_gda" = "backups_gda"
+"src/gen_desk" = "backups_gen_desk"
+"tests/test_gen_desk" = "backups_gen_desk"
+"src/cli" = "backups_cli"
+"tests/test_cli" = "backups_cli"
+"src/system" = "backups_system"
+"tests/test_system" = "backups_system"
+"schemas" = "backups_schemas"
+"data/setup" = "backups_data_setup"
+"default" = "backups_workspace"
+
+[projects.gen-desk.script_importer]
+route_prefixes = [
+    "src/gda",
+    "tests/test_gda",
+    "src/gen_desk",
+    "tests/test_gen_desk",
+    "src/cli",
+    "tests/test_cli",
+    "src/system",
+    "tests/test_system",
+    "schemas",
+    "data/setup",
+]
+
+[projects.gen-desk.readme_gen]
+manifest = "config/readme_gen.toml"
+
+[projects.gen-desk.metrics]
+config = "config/metrics.toml"
+sheet_id = ""
+sheet_url = ""
+default_scopes = ["gda"]
+pytest_basetemp = "C:/temp/pytest_tmp"
+
+# ------------------------------------------------------------------------------
+# 3. PROJECT: gen-desk-tools (Standalone Workstation Tools)
+# ------------------------------------------------------------------------------
+[projects.gen-desk-tools]
+root = "G:/My Drive/gen-desk-tools"
+default_mode = "gd_tools"
+
+[projects.gen-desk-tools.workspace]
+archive_dir = "C:/gen_desk_local/archive/gen-desk-tools"
+logs_dir = "C:/gen_desk_local/logs/gen-desk-tools"
+reports_dir = "C:/gen_desk_local/reports/gen-desk-tools"
+gtemp_dir = "C:/gen_desk_local/gtemp"
+
+[projects.gen-desk-tools.mode_targets]
+gd_tools = ["src/gen_desk_tools", "tests/test_gen_desk_tools"]
+src = ["src", "tests"]
+
+[projects.gen-desk-tools.code_domains]
+protected_domains = ["src", "tests"]
+
+[projects.gen-desk-tools.backup_routing]
+"src/gen_desk_tools" = "backups_gen_desk_tools"
+"tests/test_gen_desk_tools" = "backups_gen_desk_tools"
+"default" = "backups_gen_desk_tools"
+
+[projects.gen-desk-tools.script_importer]
+route_prefixes = [
+    "src/gen_desk_tools",
+    "tests/test_gen_desk_tools",
+]
+
+[projects.gen-desk-tools.readme_gen]
+manifest = "config/readme_gen.toml"
+
+[projects.gen-desk-tools.metrics]
+config = "config/metrics.toml"
+sheet_id = ""
+sheet_url = ""
+default_scopes = ["gd_tools"]
+pytest_basetemp = "C:/temp/pytest_gdt"
