@@ -25,10 +25,11 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_workspace_root
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "DEFAULT_GDT_CONFIG",
+    "DEFAULT_PROJECT_NAME",
     "GDT_CONFIG_ENV_VAR",
     "GDT_REGISTRY_FILENAME",
     "deep_merge",
@@ -39,6 +40,9 @@ __all__ = [
 
 GDT_REGISTRY_FILENAME = "gen_desk_tools.toml"
 GDT_CONFIG_ENV_VAR = "GDT_CONFIG"
+DEFAULT_PROJECT_NAME = "gen-desk"
+
+_GLOBAL_REGISTRY_SECTIONS: tuple[str, ...] = ("logging", "retention", "script_importer")
 
 DEFAULT_GDT_CONFIG: dict[str, Any] = {
     "workspace": {
@@ -136,43 +140,78 @@ def find_registry_file(
     return None
 
 
+def _extract_global_sections(registry: dict[str, Any]) -> dict[str, Any]:
+    """Extract top-level global sections shared across all registered projects."""
+    overlay: dict[str, Any] = {}
+    for section in _GLOBAL_REGISTRY_SECTIONS:
+        if isinstance(registry.get(section), dict):
+            overlay = deep_merge(overlay, {section: registry[section]})
+    return overlay
+
+
+def _select_project_entry(
+    registry: dict[str, Any],
+    projects: dict[str, Any],
+    project: str | None,
+) -> tuple[str, dict[str, Any]] | None:
+    """Resolve and validate the selected project entry from the registry table.
+
+    Enforces exact project key matching (kebab-case registry convention) without
+    silently aliasing snake_case names.
+
+    Raises:
+        KeyError: If the requested or default project is missing or not a table.
+    """
+    selected = project or str(registry.get("default_project", "")).strip() or None
+    if selected is None:
+        return None
+
+    entry = projects.get(selected)
+    if not isinstance(entry, dict):
+        available = ", ".join(sorted(projects))
+        raise KeyError(f"Unknown project '{selected}'. Available projects: {available}")
+
+    return selected, copy.deepcopy(entry)
+
+
+def _apply_project_overlay(
+    overlay: dict[str, Any],
+    selected: str,
+    proj_cfg: dict[str, Any],
+) -> tuple[dict[str, Any], str | None]:
+    """Merge a project table into the global overlay and extract its root path."""
+    proj_root_raw = proj_cfg.pop("root", None)
+    merged = deep_merge(overlay, proj_cfg)
+    merged["project"] = selected
+
+    proj_root: str | None = None
+    if proj_root_raw is not None and str(proj_root_raw).strip() not in ("", "."):
+        proj_root = str(proj_root_raw)
+        merged.setdefault("workspace", {})["root"] = proj_root
+
+    download_dir = merged.get("script_importer", {}).get("download_dir")
+    if download_dir:
+        merged.setdefault("workspace", {})["download_dir"] = str(download_dir)
+
+    return merged, proj_root
+
+
 def _extract_registry_overlay(
     registry: dict[str, Any],
     project: str | None,
 ) -> tuple[dict[str, Any], str | None]:
     """Build a flattened overlay dict and optional root path from a registry mapping."""
-    overlay: dict[str, Any] = {}
-    for section in ("logging", "retention", "script_importer"):
-        if isinstance(registry.get(section), dict):
-            overlay = deep_merge(overlay, {section: registry[section]})
-
+    overlay = _extract_global_sections(registry)
     projects = registry.get("projects")
     if not isinstance(projects, dict):
         return overlay, None
 
-    selected = project or str(registry.get("default_project", "")).strip() or None
-    if selected is None:
+    selection = _select_project_entry(registry, projects, project)
+    if selection is None:
         return overlay, None
 
-    if selected not in projects or not isinstance(projects[selected], dict):
-        available = ", ".join(sorted(projects))
-        raise KeyError(f"Unknown project '{selected}'. Available projects: {available}")
-
-    proj_cfg = copy.deepcopy(projects[selected])
-    proj_root_raw = proj_cfg.pop("root", None)
-    overlay = deep_merge(overlay, proj_cfg)
-    overlay["project"] = selected
-
-    proj_root: str | None = None
-    if proj_root_raw is not None and str(proj_root_raw).strip() not in ("", "."):
-        proj_root = str(proj_root_raw)
-        overlay.setdefault("workspace", {})["root"] = proj_root
-
-    download_dir = overlay.get("script_importer", {}).get("download_dir")
-    if download_dir:
-        overlay.setdefault("workspace", {})["download_dir"] = str(download_dir)
-
-    return overlay, proj_root
+    selected, proj_cfg = selection
+    return _apply_project_overlay(overlay, selected, proj_cfg)
 
 
 def _resolve_registry_data(
@@ -202,6 +241,15 @@ def _resolve_registry_data(
         raise KeyError(f"Project '{project}' requested, but no registry file was found.")
 
     return None
+
+
+def _resolve_target_root(root_dir: Path | None, registry_root: str | None) -> Path:
+    """Resolve the active workspace root from explicit root_dir, registry, or markers."""
+    if root_dir is not None:
+        return root_dir.resolve()
+    if registry_root is not None:
+        return resolve_workspace_root(cfg_root=registry_root)
+    return resolve_workspace_root()
 
 
 def resolve_project_root(
@@ -251,13 +299,7 @@ def load_gdt_config(
         registry_overlay, registry_root = _extract_registry_overlay(registry_data, project)
 
     # --- Resolve Target Root ---
-    if root_dir is not None:
-        root = root_dir.resolve()
-    elif registry_root is not None:
-        root = resolve_workspace_root(cfg_root=registry_root)
-    else:
-        root = resolve_workspace_root()
-
+    root = _resolve_target_root(root_dir, registry_root)
     merged: dict[str, Any] = copy.deepcopy(DEFAULT_GDT_CONFIG)
 
     # --- Layer 1: Target Repo pyproject.toml ([tool.gen_desk_tools]) ---
