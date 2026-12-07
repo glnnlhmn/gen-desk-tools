@@ -1,0 +1,20 @@
+# Path: config/metrics.toml
+# ==============================================================================
+# GenDesk Tools (GDT) - Metrics Configuration
+# Standard single-library batch definition for gen-desk-tools.
+# ==============================================================================
+
+[telemetry]
+default_scopes = ["gd_tools"]
+sync_sheets_by_default = true
+write_local_report = true
+
+[gates.coverage]
+gd_tools = 100.0
+
+[[batches]]
+id = "gd_tools"
+scope = "gd_tools"
+tier = "Tooling"
+paths = ["src/gen_desk_tools"]
+test_paths = ["tests/test_gen_desk_tools"]

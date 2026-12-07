@@ -4,11 +4,10 @@ Layered configuration loader for gd_metrics with 4-tier diagnostic logging.
 
 Operational Role:
     Resolves runtime telemetry settings across layered TOML sources
-    (pyproject.toml -> src/gen_desk_tools/gen_desk_tools.toml ->
-    src/gen_desk_tools/metrics/metrics.toml -> optional custom TOML file),
-    GDA_METRICS_* environment variables, and explicit CLI overrides—producing
-    immutable MetricsConfig and BatchDefinition records for downstream
-    collectors and exporters.
+    (pyproject.toml -> gen_desk_tools.toml registry -> project config/metrics.toml
+    -> optional custom TOML file), GDA_METRICS_* environment variables, and
+    explicit CLI overrides—producing immutable MetricsConfig and BatchDefinition
+    records for downstream collectors and exporters.
 
 Classes:
     BatchDefinition: Declarative batch grouping mapping source and test paths.
@@ -29,10 +28,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from gen_desk_tools.core.config import deep_merge, load_gdt_config
+from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "BatchDefinition",
@@ -49,12 +48,13 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PACKAGE_CONFIG_REL_PATH = Path("src/gen_desk_tools/gen_desk_tools.toml")
 DEFAULT_CONFIG_REL_PATH = Path("src/gen_desk_tools/metrics/metrics.toml")
-VALID_SCOPES = frozenset({"gda", "system", "cli", "gen_desk", "all"})
+VALID_SCOPES = frozenset({"gda", "system", "cli", "gen_desk", "gd_tools", "all"})
 DEFAULT_COVERAGE_GATES: dict[str, float] = {
     "gda": 95.0,
     "cli": 95.0,
     "system": 100.0,
     "gen_desk": 85.0,
+    "gd_tools": 100.0,
 }
 
 _VALID_TELEMETRY_KEYS = frozenset(
@@ -236,8 +236,17 @@ def _resolve_sync_sheets(
     telemetry: Mapping[str, Any],
     environ: Mapping[str, str],
     cli_no_sheets: bool,
+    cli_batches: tuple[str, ...] | None = None,
 ) -> bool:
-    """Resolve whether Google Sheets sync is enabled across config, env, and CLI."""
+    """Resolve whether Google Sheets sync is enabled across config, env, and CLI.
+
+    Partial batch runs (--batch) always output JSON only and skip Google Sheets sync.
+    """
+    if cli_batches:
+        logger.info(
+            "Partial batch run requested (--batch); skipping Google Sheets sync (JSON only)."
+        )
+        return False
     sync_sheets = bool(telemetry.get("sync_sheets_by_default", True))
     env_sync = environ.get("GDA_METRICS_SYNC_SHEETS", "").strip()
     if env_sync:
@@ -247,11 +256,33 @@ def _resolve_sync_sheets(
     return sync_sheets
 
 
+def _resolve_path_setting(root: Path, raw_value: str) -> Path:
+    """Resolve an absolute path directly or anchor a relative path to root."""
+    candidate = Path(raw_value)
+    return candidate.resolve() if candidate.is_absolute() else (root / candidate)
+
+
+def _apply_registry_metrics_overlay(
+    merged_metrics: dict[str, Any],
+    gdt_metrics: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Overlay project-level [projects.<name>.metrics] registry fields into telemetry."""
+    telemetry_overlay: dict[str, Any] = {}
+    for key in ("sheet_id", "sheet_url", "default_scopes", "pytest_basetemp"):
+        val = gdt_metrics.get(key)
+        if val is not None and val != "":
+            telemetry_overlay[key] = val
+    if telemetry_overlay:
+        return deep_merge(merged_metrics, {"telemetry": telemetry_overlay})
+    return merged_metrics
+
+
 def load_config(
     workspace_root: Path | None = None,
     config_path: Path | None = None,
     env: Mapping[str, str] | None = None,
     *,
+    project: str | None = None,
     cli_scopes: tuple[str, ...] | None = None,
     cli_batches: tuple[str, ...] | None = None,
     cli_sheet_url: str | None = None,
@@ -262,34 +293,25 @@ def load_config(
     Precedence (lowest to highest):
         1. Workspace pyproject.toml & core GDT defaults ([tool.gen_desk_tools])
         2. Package root src/gen_desk_tools/gen_desk_tools.toml
-        3. Tool level src/gen_desk_tools/metrics/metrics.toml
-        4. Optional manual TOML override (config_path or GDA_METRICS_CONFIG)
-        5. GDA_METRICS_* environment variables
-        6. Explicit CLI override arguments
-
-    Args:
-        workspace_root: Optional repository root; defaults to Path.cwd().
-        config_path: Optional explicit TOML path bypassing GDA_METRICS_CONFIG.
-        env: Optional environment mapping for hermetic testing; defaults to os.environ.
-        cli_scopes: Optional subsystem scope overrides from CLI flags.
-        cli_batches: Optional explicit batch ID filter from CLI flags.
-        cli_sheet_url: Optional target Google Sheet URL override.
-        cli_no_sheets: When True, forces Google Sheets sync off regardless of config/env.
-
-    Raises:
-        FileNotFoundError: If an explicit config_path or GDA_METRICS_CONFIG path does not exist.
-        KeyError: If an unknown [telemetry] setting, unknown GDA_METRICS_* env var,
-            or incomplete [[batches]] entry is encountered.
-        ValueError: If an environment boolean, coverage gate, or scope is invalid.
+        3. Tool level config/metrics.toml (or legacy src/gen_desk_tools/metrics/metrics.toml)
+        4. Multi-project registry [projects.<name>.metrics] overrides
+        5. Optional manual TOML override (config_path or GDA_METRICS_CONFIG)
+        6. GDA_METRICS_* environment variables & explicit CLI override arguments
     """
     # --- Layer 0: Resolve Root & Validate Environment Keys ---
-    root = (workspace_root or Path.cwd()).resolve()
+    if workspace_root is not None:
+        root = workspace_root.resolve()
+    elif project is not None:
+        root = resolve_project_root(project=project)
+    else:
+        root = Path.cwd().resolve()
+
     environ = os.environ if env is None else env
     logger.info("Loading gd_metrics configuration for workspace: %s", root)
     _validate_env_keys(environ)
 
     # --- Layer 1: Workspace pyproject.toml & Core GDT Defaults ---
-    gdt_cfg = load_gdt_config(root_dir=root)
+    gdt_cfg = load_gdt_config(root_dir=root, project=project)
     pyproject_data = _read_toml_file(root / "pyproject.toml")
     ws_cfg: dict[str, Any] = dict(gdt_cfg.get("workspace", {}))
 
@@ -306,13 +328,30 @@ def load_config(
     if isinstance(pkg_data.get("metrics"), dict):
         merged_metrics = deep_merge(merged_metrics, pkg_data["metrics"])
 
-    # --- Layer 3: Tool Level (src/gen_desk_tools/metrics/metrics.toml) ---
-    tool_config_path = root / DEFAULT_CONFIG_REL_PATH
+    # --- Layer 3: Tool Level (Project config/metrics.toml or Legacy Fallback) ---
+    gdt_metrics_cfg = gdt_cfg.get("metrics")
+    configured_rel = (
+        str(gdt_metrics_cfg.get("config", "")).strip() if isinstance(gdt_metrics_cfg, dict) else ""
+    )
+    tool_config_path = (
+        _resolve_path_setting(root, configured_rel)
+        if configured_rel
+        else (root / DEFAULT_CONFIG_REL_PATH)
+    )
+    if not tool_config_path.exists() and configured_rel:
+        legacy_path = root / DEFAULT_CONFIG_REL_PATH
+        if legacy_path.exists():
+            tool_config_path = legacy_path
+
     tool_data = _read_toml_file(tool_config_path)
     if tool_data:
         merged_metrics = deep_merge(merged_metrics, tool_data)
 
-    # --- Layer 4: Optional Explicit Custom TOML Override ---
+    # --- Layer 4: Multi-Project Registry Metrics Overlay ---
+    if isinstance(gdt_metrics_cfg, dict):
+        merged_metrics = _apply_registry_metrics_overlay(merged_metrics, gdt_metrics_cfg)
+
+    # --- Layer 5: Optional Explicit Custom TOML Override ---
     explicit_path = config_path
     if explicit_path is None:
         env_cfg = environ.get("GDA_METRICS_CONFIG", "").strip()
@@ -356,9 +395,9 @@ def load_config(
         logger.error("Invalid coverage gate value in configuration: %s", exc)
         raise ValueError(f"Invalid coverage gate value: {exc}") from exc
 
-    # --- Layer 5 & 6: Resolve Scopes, Sync & Sheet Targets ---
+    # --- Layer 6: Resolve Scopes, Sync & Sheet Targets ---
     effective_scopes = _resolve_scopes(telemetry, environ, cli_scopes)
-    sync_sheets = _resolve_sync_sheets(telemetry, environ, cli_no_sheets)
+    sync_sheets = _resolve_sync_sheets(telemetry, environ, cli_no_sheets, cli_batches=cli_batches)
 
     sheet_id = environ.get("GDA_METRICS_SHEET_ID", str(telemetry.get("sheet_id", ""))).strip()
     sheet_url = environ.get("GDA_METRICS_SHEET_URL", str(telemetry.get("sheet_url", ""))).strip()
@@ -386,8 +425,12 @@ def load_config(
         sheet_url=sheet_url,
         google_creds_path=google_creds,
         write_local_report=bool(telemetry.get("write_local_report", True)),
-        local_report_dir=root / str(telemetry.get("local_report_dir", default_reports_dir)),
-        pytest_basetemp=root / str(telemetry.get("pytest_basetemp", default_basetemp)),
+        local_report_dir=_resolve_path_setting(
+            root, str(telemetry.get("local_report_dir", default_reports_dir))
+        ),
+        pytest_basetemp=_resolve_path_setting(
+            root, str(telemetry.get("pytest_basetemp", default_basetemp))
+        ),
         ruff_line_length=ruff_line_length,
         registered_markers=registered_markers,
         coverage_gates=gates,

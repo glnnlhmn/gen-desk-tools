@@ -1,18 +1,21 @@
 """Path: src/gen_desk_tools/readme_gen/generator.py
 
-Package README.md rendering, scope filtering, hash protection, and execution engine.
+Package README.md rendering, auto-discovery, manifest sync, hash protection, and execution engine.
 
 Operational Role:
-    Loads package definitions from readme_gen.toml, resolves exact or prefix-scoped
-    targets (e.g., 'src', 'gda', 'cli', 'src/gda/model'), renders standardized
-    Markdown with an embedded SHA-256 integrity tag, skips unchanged files,
-    auto-updates unmodified generated files, and prompts before overwriting
-    hand-edited READMEs.
+    Auto-discovers Python packages under src/ (overlaying optional overrides from
+    config/readme_gen.toml), supports syncing the manifest on disk via
+    --sync-manifest, resolves exact or prefix-scoped targets, renders standardized
+    Markdown with an embedded SHA-256 integrity tag, skips unchanged files unless
+    -f/--force is set, auto-updates unmodified generated files, and prompts before
+    overwriting hand-edited READMEs.
 
 Functions:
     compute_content_hash: Compute a short SHA-256 digest for rendered Markdown.
     is_unmodified_generated_readme: Check whether an existing README matches its embedded hash.
     load_package_definitions: Load package metadata entries from a TOML manifest.
+    discover_packages: Auto-discover Python packages under src/ and overlay manifest overrides.
+    sync_manifest_file: Write or update a readme_gen.toml manifest from discovered packages.
     resolve_target_packages: Filter by alias/prefix or synthesize an unlisted directory entry.
     generate_package_readme: Render Markdown README content with an embedded hash tag.
     prompt_overwrite: Prompt the operator for yes/no/all/quit overwrite confirmation.
@@ -29,23 +32,25 @@ from pathlib import Path
 from typing import Any
 
 from gen_desk_tools.core.backup import atomic_write_text
-from gen_desk_tools.core.config import load_gdt_config
+from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import setup_tool_logger
-from gen_desk_tools.core.workspace import resolve_workspace_root
+from gen_desk_tools.core.workspace import MANDATORY_EXCLUSIONS, resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
     "SCOPE_ALIASES",
     "compute_content_hash",
+    "discover_packages",
     "generate_package_readme",
     "is_unmodified_generated_readme",
     "load_package_definitions",
     "prompt_overwrite",
     "resolve_target_packages",
     "run",
+    "sync_manifest_file",
 ]
 
 DEFAULT_PACKAGES_REL_PATH = Path("src/gen_desk_tools/readme_gen/readme_gen.toml")
@@ -92,6 +97,91 @@ def load_package_definitions(packages_file: Path) -> tuple[str | None, list[dict
     default_root = data.get("default_root")
     packages: list[dict[str, Any]] = list(data.get("packages", []))
     return (str(default_root) if default_root is not None else None), packages
+
+
+def _synthesize_package_entry(pkg_dir: Path, root_path: Path) -> dict[str, Any]:
+    """Build a default package metadata entry from a directory's __init__.py."""
+    rel_posix = pkg_dir.relative_to(root_path).as_posix()
+    init_file = pkg_dir / "__init__.py"
+    role = "Architectural subsystem package."
+    if init_file.is_file():
+        meta = extract_module_metadata(init_file)
+        if meta["description"] != "No description available.":
+            role = meta["description"]
+
+    parts = Path(rel_posix).parts
+    if len(parts) >= 2 and parts[0] == "src":
+        test_rel = Path("tests", f"test_{parts[1]}", *(f"test_{p}" for p in parts[2:])).as_posix()
+    else:
+        test_rel = f"tests/test_{pkg_dir.name}"
+
+    return {
+        "path": rel_posix,
+        "title": f"Package Documentation ({rel_posix})",
+        "role": role,
+        "test_path": test_rel,
+        "quality_gate": ">= 95.0% Statement & Branch Coverage",
+    }
+
+
+def discover_packages(
+    root_path: Path,
+    manifest_packages: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Discover Python packages under src/ and merge with optional manifest overrides."""
+    overrides: dict[str, dict[str, Any]] = {
+        str(pkg["path"]).replace("\\", "/").rstrip("/"): dict(pkg)
+        for pkg in (manifest_packages or [])
+        if "path" in pkg
+    }
+    discovered: dict[str, dict[str, Any]] = {}
+    src_dir = root_path / "src"
+    if src_dir.is_dir():
+        for init_file in sorted(src_dir.rglob("__init__.py")):
+            rel_parts = init_file.relative_to(root_path).parts
+            if any(part in MANDATORY_EXCLUSIONS or part.startswith(".") for part in rel_parts):
+                continue
+            pkg_dir = init_file.parent
+            rel_posix = pkg_dir.relative_to(root_path).as_posix()
+            base = _synthesize_package_entry(pkg_dir, root_path)
+            if rel_posix in overrides:
+                base.update(overrides[rel_posix])
+            discovered[rel_posix] = base
+
+    # Preserve any manifest-only entries not yet present under src/
+    for path_key, entry in overrides.items():
+        if path_key not in discovered:
+            discovered[path_key] = entry
+
+    return [discovered[key] for key in sorted(discovered)]
+
+
+def _toml_escape(value: str) -> str:
+    """Escape a string value for safe double-quoted TOML serialization."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def sync_manifest_file(manifest_path: Path, packages: list[dict[str, Any]]) -> Path:
+    """Write or update a readme_gen.toml manifest from discovered/merged packages."""
+    lines: list[str] = [
+        f"# Path: {manifest_path.as_posix()}",
+        "# Auto-synced by gen_desk_tools.readme_gen (gdrm --sync-manifest).",
+        "",
+    ]
+    for pkg in packages:
+        lines.extend(
+            [
+                "[[packages]]",
+                f'path = "{_toml_escape(str(pkg.get("path", "")))}"',
+                f'title = "{_toml_escape(str(pkg.get("title", "")))}"',
+                f'role = "{_toml_escape(str(pkg.get("role", "")))}"',
+                f'test_path = "{_toml_escape(str(pkg.get("test_path", "")))}"',
+                f'quality_gate = "{_toml_escape(str(pkg.get("quality_gate", "")))}"',
+                "",
+            ]
+        )
+    atomic_write_text(manifest_path, "\n".join(lines))
+    return manifest_path
 
 
 def resolve_target_packages(
@@ -274,7 +364,11 @@ def _write_package_readmes(
     force: bool,
     logger: logging.Logger,
 ) -> int:
-    """Render and atomically write README.md files, skipping unchanged targets."""
+    """Render and atomically write README.md files.
+
+    When force=True, unconditionally rewrites every target README.md (bypassing
+    both the unchanged skip and hand-edited overwrite prompt).
+    """
     overwrite_all = force
 
     for pkg in packages:
@@ -286,7 +380,7 @@ def _write_package_readmes(
         readme_file = target_dir / "README.md"
         readme_content = generate_package_readme(pkg, root_path)
 
-        if readme_file.is_file():
+        if not force and readme_file.is_file():
             existing_content = readme_file.read_text(encoding="utf-8").replace("\r\n", "\n")
             if existing_content == readme_content:
                 logger.info("[UNCHANGED] %s", readme_file)
@@ -309,6 +403,25 @@ def _write_package_readmes(
     return 0
 
 
+def _resolve_manifest_path(
+    resolved_root: Path,
+    cfg: dict[str, Any],
+    packages_config: Path | None,
+) -> Path:
+    """Resolve the active readme_gen.toml path from CLI, project config, or legacy fallback."""
+    if packages_config is not None:
+        return packages_config
+    configured = str(cfg.get("readme_gen", {}).get("manifest", "")).strip()
+    if configured:
+        candidate = Path(configured)
+        resolved = candidate if candidate.is_absolute() else (resolved_root / candidate)
+        if resolved.is_file():
+            return resolved
+        legacy = resolved_root / DEFAULT_PACKAGES_REL_PATH
+        return legacy if legacy.is_file() else resolved
+    return resolved_root / DEFAULT_PACKAGES_REL_PATH
+
+
 def run(
     target: str | None = None,
     *,
@@ -316,29 +429,47 @@ def run(
     verbose: bool = False,
     debug: bool = False,
     root_dir: Path | None = None,
+    project: str | None = None,
     config_path: Path | None = None,
     packages_config: Path | None = None,
+    sync_manifest: bool = False,
 ) -> int:
     """Execute the dynamic README generation pipeline and return a POSIX exit code."""
     # --- Resolve Workspace, Config & Logger ---
     try:
-        resolved_root = resolve_workspace_root(cfg_root=root_dir)
-        cfg = load_gdt_config(root_dir=resolved_root, config_path=config_path)
+        resolved_root = resolve_project_root(
+            root_dir=root_dir,
+            project=project,
+            config_path=config_path,
+        )
+        cfg = load_gdt_config(root_dir=resolved_root, config_path=config_path, project=project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}")
         return 1
 
     logger = setup_tool_logger("gdrm", resolved_root, cfg, verbose=verbose, debug=debug)
-    manifest_path = packages_config or (resolved_root / DEFAULT_PACKAGES_REL_PATH)
+    manifest_path = _resolve_manifest_path(resolved_root, cfg, packages_config)
 
-    # --- Load Manifest & Resolve Targets ---
+    # --- Load Optional Manifest & Auto-Discover Packages ---
     try:
-        manifest_root, all_packages = load_package_definitions(manifest_path)
+        manifest_root: str | None = None
+        manifest_packages: list[dict[str, Any]] = []
+        if packages_config is not None:
+            manifest_root, manifest_packages = load_package_definitions(manifest_path)
+        elif manifest_path.is_file():
+            manifest_root, manifest_packages = load_package_definitions(manifest_path)
+
         effective_root = (
             resolve_workspace_root(cfg_root=manifest_root, start_dir=resolved_root)
             if root_dir is None
             else resolved_root
         )
+        all_packages = discover_packages(effective_root, manifest_packages=manifest_packages)
+
+        if sync_manifest:
+            sync_manifest_file(manifest_path, all_packages)
+            logger.info("[OK] Synced manifest: %s (%d packages)", manifest_path, len(all_packages))
+
         packages = resolve_target_packages(all_packages, effective_root, target=target)
     except Exception as exc:
         logger.error("Failed to resolve README targets: %s", exc)

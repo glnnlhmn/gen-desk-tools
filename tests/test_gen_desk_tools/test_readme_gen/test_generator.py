@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from gen_desk_tools.core import config as core_config
 from gen_desk_tools.readme_gen.generator import (
     compute_content_hash,
     generate_package_readme,
@@ -318,6 +319,7 @@ def test_run_skips_unchanged_and_auto_updates_unmodified_generated_readme(
         'test_path = "tests/missing"\n'
         'quality_gate = "100%"\n',
     )
+    monkeypatch.setattr(core_config, "find_registry_file", lambda start_dir=None: None)
     monkeypatch.chdir(gdt_workspace)
 
     try:
@@ -374,5 +376,116 @@ def test_run_hand_edited_readme_prompt_decisions_yes_skip_all_and_quit(
         assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
         assert "# P1" in (pkg_1 / "README.md").read_text(encoding="utf-8")
         assert "# P2" in (pkg_2 / "README.md").read_text(encoding="utf-8")
+    finally:
+        _close_gdrm_logger()
+
+
+@pytest.mark.unit
+def test_discover_packages_synthesizes_and_merges_overrides(tmp_path: Path) -> None:
+    """Verify discover_packages skips excluded dirs, reads __init__ docstrings, and preserves overrides."""
+    from gen_desk_tools.readme_gen.generator import (
+        _synthesize_package_entry,
+        discover_packages,
+        sync_manifest_file,
+    )
+
+    # No src/ directory returns only manifest overrides
+    assert discover_packages(tmp_path, manifest_packages=[{"path": "src/only_in_manifest"}]) == [
+        {"path": "src/only_in_manifest"}
+    ]
+
+    # Create valid packages (with and without docstring) plus an excluded .venv package
+    pkg_a = tmp_path / "src" / "demo" / "alpha"
+    pkg_a.mkdir(parents=True)
+    (pkg_a / "__init__.py").write_text('"""Alpha docstring."""\n', encoding="utf-8")
+
+    pkg_b = tmp_path / "src" / "demo" / "beta"
+    pkg_b.mkdir(parents=True)
+    (pkg_b / "__init__.py").write_text("x = 1\n", encoding="utf-8")
+
+    excluded = tmp_path / "src" / ".hidden"
+    excluded.mkdir(parents=True)
+    (excluded / "__init__.py").write_text('"""Ignored."""\n', encoding="utf-8")
+
+    # Non-src directory fallback for test_path
+    other = tmp_path / "custom_pkg"
+    other.mkdir()
+    assert _synthesize_package_entry(other, tmp_path)["test_path"] == "tests/test_custom_pkg"
+
+    packages = discover_packages(
+        tmp_path,
+        manifest_packages=[
+            {"path": "src/demo/alpha", "title": "Custom Alpha"},
+            {"path": "src/extra_manifest_only", "title": "Extra"},
+        ],
+    )
+    by_path = {p["path"]: p for p in packages}
+    assert by_path["src/demo/alpha"]["title"] == "Custom Alpha"
+    assert by_path["src/demo/alpha"]["role"] == "Alpha docstring."
+    assert by_path["src/demo/beta"]["role"] == "Architectural subsystem package."
+    assert "src/.hidden" not in by_path
+    assert "src/extra_manifest_only" in by_path
+
+    # Sync manifest to disk and verify valid TOML round-trip
+    manifest_out = tmp_path / "config" / "readme_gen.toml"
+    sync_manifest_file(manifest_out, packages)
+    _, loaded = load_package_definitions(manifest_out)
+    assert len(loaded) == len(packages)
+
+
+@pytest.mark.integration
+def test_run_resolves_project_manifest_sync_and_force_overwrite(
+    gdt_workspace: Path,
+) -> None:
+    """Verify _resolve_manifest_path branches, --sync-manifest, and --force rewrite."""
+    from gen_desk_tools.readme_gen.generator import (
+        DEFAULT_PACKAGES_REL_PATH,
+        _resolve_manifest_path,
+    )
+
+    pkg = gdt_workspace / "src" / "gda" / "demo"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text('"""Demo package."""\n', encoding="utf-8")
+    readme = pkg / "README.md"
+    readme.write_text("# Hand-edited\n", encoding="utf-8")
+
+    # Configured manifest missing and no legacy -> returns configured path
+    cfg = {"readme_gen": {"manifest": "config/readme_gen.toml"}}
+    assert (
+        _resolve_manifest_path(gdt_workspace, cfg, None)
+        == gdt_workspace / "config" / "readme_gen.toml"
+    )
+
+    # Configured manifest missing but legacy exists -> returns legacy path
+    legacy = gdt_workspace / DEFAULT_PACKAGES_REL_PATH
+    _write_manifest(
+        legacy,
+        '[[packages]]\npath = "src/gda/demo"\ntitle = "Legacy"\nrole = "R"\ntest_path = "t"\nquality_gate = "100%"\n',
+    )
+    assert _resolve_manifest_path(gdt_workspace, cfg, None) == legacy
+
+    # Configured manifest exists -> returns configured path
+    config_manifest = gdt_workspace / "config" / "readme_gen.toml"
+    _write_manifest(
+        config_manifest,
+        '[[packages]]\npath = "src/gda/demo"\ntitle = "Cfg"\nrole = "R"\ntest_path = "t"\nquality_gate = "100%"\n',
+    )
+    assert _resolve_manifest_path(gdt_workspace, cfg, None) == config_manifest
+
+    # Run with sync_manifest=True and force=True (overwrites hand-edited README without prompt)
+    try:
+        assert run(root_dir=gdt_workspace, force=True, sync_manifest=True) == 0
+    finally:
+        _close_gdrm_logger()
+
+    assert "# Demo" in readme.read_text(encoding="utf-8") or "# Legacy" in readme.read_text(
+        encoding="utf-8"
+    )
+
+    # Pure auto-discovery when neither configured nor legacy manifest exists
+    legacy.unlink()
+    config_manifest.unlink()
+    try:
+        assert run(root_dir=gdt_workspace, force=True) == 0
     finally:
         _close_gdrm_logger()
