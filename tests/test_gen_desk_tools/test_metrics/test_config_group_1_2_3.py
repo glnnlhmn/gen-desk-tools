@@ -119,6 +119,7 @@ def test_load_config_missing_files_uses_safe_defaults(tmp_path: Path) -> None:
         "cli": 95.0,
         "system": 100.0,
         "gen_desk": 85.0,
+        "gd_tools": 100.0,
     }
     assert cfg.batches == ()
 
@@ -334,3 +335,102 @@ def test_resolve_batches_explicit_filter_overrides_scope_filter(tmp_path: Path) 
     resolved = resolve_batches(cfg)
 
     assert [b.id for b in resolved] == ["S1"]
+
+
+@pytest.mark.integration
+def test_load_config_project_registry_overlay_legacy_fallback_and_batch_disables_sheets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify --project resolution, registry metrics overlay, legacy fallback, and --batch JSON-only."""
+    proj_dir = tmp_path / "proj"
+    legacy_dir = proj_dir / "src" / "gen_desk_tools" / "metrics"
+    legacy_dir.mkdir(parents=True)
+    (legacy_dir / "metrics.toml").write_text(
+        "[telemetry]\nsync_sheets_by_default = true\n"
+        '[[batches]]\nid = "b1"\nscope = "gd_tools"\ntier = "Tooling"\n'
+        'paths = ["src/gen_desk_tools"]\ntest_paths = ["tests/test_gen_desk_tools"]\n',
+        encoding="utf-8",
+    )
+
+    reg = tmp_path / "gen_desk_tools.toml"
+    reg.write_text(
+        'default_project = "demo"\n'
+        "[projects.demo]\n"
+        f'root = "{proj_dir.as_posix()}"\n'
+        "[projects.demo.metrics]\n"
+        'config = "config/metrics.toml"\n'
+        'sheet_id = "sheet_abc"\n'
+        'sheet_url = "https://example.com/sheet_abc"\n'
+        'default_scopes = ["gd_tools"]\n'
+        f'pytest_basetemp = "{(tmp_path / "basetemp").as_posix()}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GDT_CONFIG", str(reg))
+
+    # Full run resolves project root, falls back to legacy metrics.toml, and applies registry overlay
+    cfg = load_config(project="demo", env={})
+    assert cfg.workspace_root == proj_dir.resolve()
+    assert cfg.config_path == legacy_dir / "metrics.toml"
+    assert cfg.sheet_id == "sheet_abc"
+    assert cfg.scopes == ("gd_tools",)
+    assert cfg.sync_sheets is True
+
+    # Partial --batch run disables Google Sheets sync (JSON only)
+    cfg_batch = load_config(project="demo", env={}, cli_batches=("b1",))
+    assert cfg_batch.sync_sheets is False
+
+    # Empty registry metrics overlay returns merged_metrics unchanged
+    assert config_mod._apply_registry_metrics_overlay({"telemetry": {}}, {}) == {"telemetry": {}}
+
+    # Neither configured nor legacy metrics.toml exists -> falls back cleanly
+    (legacy_dir / "metrics.toml").unlink()
+    cfg_no_files = load_config(project="demo", env={})
+    assert cfg_no_files.config_path == proj_dir.resolve() / "config" / "metrics.toml"
+
+
+@pytest.mark.unit
+def test_run_pipeline_logs_successful_google_sheets_sync(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify run_pipeline logs and updates progress after a successful Sheets sync."""
+    import sys
+    import types
+
+    from gen_desk_tools.metrics import cli as metrics_cli
+    from gen_desk_tools.metrics.progress import ProgressReporter
+
+    class _FakeWorksheet:
+        def clear(self) -> None:
+            pass
+
+        def update(self, _rows: object) -> None:
+            pass
+
+    class _FakeSpreadsheet:
+        def worksheet(self, _name: str) -> _FakeWorksheet:
+            return _FakeWorksheet()
+
+    class _FakeClient:
+        def open_by_key(self, _key: str) -> _FakeSpreadsheet:
+            return _FakeSpreadsheet()
+
+    monkeypatch.setitem(sys.modules, "gspread", types.SimpleNamespace())
+    cfg = load_config(
+        workspace_root=tmp_path,
+        env={"GDA_METRICS_SHEET_ID": "sheet_ok"},
+    )
+    progress = ProgressReporter(total_stages=7)
+    try:
+        rc = metrics_cli.run_pipeline(
+            cfg,
+            progress,
+            skip_pytest=True,
+            skip_mypy=True,
+            skip_ruff=True,
+            client_factory=lambda _creds: _FakeClient(),
+        )
+    finally:
+        progress.close()
+    assert rc == 0

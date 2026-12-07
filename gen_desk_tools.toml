@@ -117,7 +117,7 @@ manifest = "config/readme_gen.toml"
 
 [projects.gen-desk-tools.metrics]
 config = "config/metrics.toml"
-sheet_id = ""
-sheet_url = ""
+sheet_id = "1zhzTF38osV3Nk2ce74kDHqf6JQ_1EXW8zEi0AXtm9k4"
+sheet_url = "https://docs.google.com/spreadsheets/d/1zhzTF38osV3Nk2ce74kDHqf6JQ_1EXW8zEi0AXtm9k4/edit?usp=drive_link"
 default_scopes = ["gd_tools"]
 pytest_basetemp = "C:/temp/pytest_gdt"

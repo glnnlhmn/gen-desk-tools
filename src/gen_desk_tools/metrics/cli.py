@@ -42,7 +42,7 @@ from gen_desk_tools.metrics.exporters.report_exporter import write_local_json_re
 from gen_desk_tools.metrics.exporters.sheets_exporter import sync_to_google_sheets
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = ["build_parser", "main", "run_pipeline"]
 
@@ -230,6 +230,7 @@ def main(
     config = load_config(
         workspace_root=args.root,
         config_path=args.config,
+        project=args.project,
         cli_scopes=tuple(args.scope) if args.scope else None,
         cli_batches=tuple(args.batch) if args.batch else None,
         cli_sheet_url=args.sheet_url,
