@@ -1,15 +1,17 @@
 """Path: src/gen_desk_tools/core/workspace.py
 
-Workspace root discovery, POSIX path normalization, file discovery, and report routing.
+Workspace root discovery, POSIX path normalization, file discovery, and path routing.
 
 Operational Role:
     Provides cross-platform path resolution primitives and canonical subsystem
     target mappings shared across all GenDesk Tools subpackages so Windows and
     POSIX environments evaluate workspace boundaries, relative paths,
-    exclusion-aware file discovery, and report output directories identically.
+    out-of-root operational directories, exclusion-aware file discovery, and
+    report output directories identically.
 
 Functions:
     resolve_workspace_root: Locate the canonical workspace root directory.
+    resolve_operational_dir: Resolve a configured operational directory (in-root or absolute).
     to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
     ensure_within_root: Resolve a path and verify it does not escape the workspace root.
     iter_workspace_files: Return sorted files under a path excluding cache/VCS dirs.
@@ -22,13 +24,14 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
     "MODE_TARGETS",
     "ensure_within_root",
     "iter_workspace_files",
+    "resolve_operational_dir",
     "resolve_report_path",
     "resolve_workspace_root",
     "to_posix_rel",
@@ -92,6 +95,32 @@ def resolve_workspace_root(
     return anchor
 
 
+def resolve_operational_dir(
+    root: Path,
+    cfg: Mapping[str, Any],
+    key: str,
+    default_rel: str,
+    *,
+    override_dir: Path | None = None,
+    create_dir: bool = False,
+) -> Path:
+    """Resolve an operational directory (archive, download, gtemp, logs, reports).
+
+    Absolute paths (e.g., C:/gen_desk_local/archive/gen-desk) are resolved
+    directly outside the workspace root; relative paths are anchored to root.
+    """
+    if override_dir is not None:
+        candidate = override_dir
+    else:
+        raw_value = str(cfg.get("workspace", {}).get(key, default_rel))
+        candidate = Path(raw_value)
+
+    resolved = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+    if create_dir:
+        resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
 def to_posix_rel(path: Path, root: Path) -> str:
     """Convert a workspace path into a normalized forward-slash relative string.
 
@@ -143,11 +172,6 @@ def iter_workspace_files(
 
     Returns an empty tuple when target does not exist. When target is a single
     file, returns (target,) if it matches suffixes (or suffixes is None).
-
-    Args:
-        target: Directory or single file path to scan.
-        suffixes: Optional tuple of allowed file suffixes (e.g., (".py",)).
-        exclusions: Directory or path component names to skip during traversal.
     """
     if not target.exists():
         return ()
@@ -171,25 +195,13 @@ def resolve_report_path(
     override_dir: Path | None = None,
     create_dir: bool = True,
 ) -> Path:
-    """Resolve a report output path under the configured reports directory.
-
-    Uses override_dir when provided (anchoring relative overrides to root),
-    otherwise reads workspace.reports_dir from cfg (defaulting to "reports").
-
-    Args:
-        root: Resolved workspace root directory.
-        cfg: Loaded GenDesk Tools configuration mapping.
-        filename: Output report filename.
-        override_dir: Optional directory override bypassing cfg["workspace"]["reports_dir"].
-        create_dir: When True, creates the destination directory if it does not exist.
-    """
-    if override_dir is not None:
-        report_dir = override_dir if override_dir.is_absolute() else root / override_dir
-    else:
-        reports_rel = str(cfg.get("workspace", {}).get("reports_dir", "reports"))
-        report_dir = root / reports_rel
-
-    if create_dir:
-        report_dir.mkdir(parents=True, exist_ok=True)
-
+    """Resolve a report output path under the configured reports directory."""
+    report_dir = resolve_operational_dir(
+        root,
+        cfg,
+        "reports_dir",
+        "reports",
+        override_dir=override_dir,
+        create_dir=create_dir,
+    )
     return report_dir / filename

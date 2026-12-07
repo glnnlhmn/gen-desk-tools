@@ -4,8 +4,9 @@ Standardized 4-tier dual-handler UTF-8 logging setup for GenDesk Tools (GDT).
 
 Operational Role:
     Registers the custom VERBOSE (15) logging level and configures a persistent
-    appending UTF-8 file handler under logs/<tool>.log alongside a stdout
-    stream handler whose verbosity responds to -v/--verbose and --debug flags.
+    appending UTF-8 file handler under the configured logs_dir (in-root or
+    out-of-root) alongside a stdout stream handler whose verbosity responds to
+    -v/--verbose and --debug flags.
 
 Constants:
     VERBOSE: Custom logging level (15) sitting between DEBUG (10) and INFO (20).
@@ -21,7 +22,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.1+build.1"
+from gen_desk_tools.core.workspace import resolve_operational_dir
+
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "VERBOSE",
@@ -40,7 +43,7 @@ def setup_tool_logger(
     verbose: bool = False,
     debug: bool = False,
 ) -> logging.Logger:
-    """Configure a dual-handler logger routing to logs/<name>.log and stdout.
+    """Configure a dual-handler logger routing to <logs_dir>/<name>.log and stdout.
 
     Closes and removes any existing handlers on the named logger to prevent
     duplicate log lines or Windows file-lock leaks across repeated calls.
@@ -56,9 +59,13 @@ def setup_tool_logger(
         Configured logging.Logger instance with file and stdout handlers.
     """
     # --- Resolve Log Destination & Thresholds ---
-    logs_rel: str = cfg.get("workspace", {}).get("logs_dir", "logs")
-    logs_dir = root_dir.resolve() / logs_rel
-    logs_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir = resolve_operational_dir(
+        root_dir,
+        cfg,
+        "logs_dir",
+        "logs",
+        create_dir=True,
+    )
 
     level_name: str = str(cfg.get("logging", {}).get("log_level", "INFO")).upper()
     configured_level: int = logging.getLevelNamesMapping().get(level_name, logging.INFO)

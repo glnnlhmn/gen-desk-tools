@@ -5,7 +5,7 @@ Atomic file writes, protected-domain checks, and Safe Backup routing primitives.
 Operational Role:
     Ensures all GenDesk Tools filesystem mutations write through sibling temporary
     files with atomic os.replace swaps and route pre-write .bk snapshots into
-    isolated archive/backups_<project>/ directories.
+    isolated archive/backups_<project>/ directories (in-root or out-of-root).
 
 Functions:
     atomic_write_text: Write UTF-8 text atomically via a sibling temp file.
@@ -25,9 +25,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from gen_desk_tools.core.workspace import to_posix_rel
+from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "atomic_copy",
@@ -102,10 +102,10 @@ def resolve_backup_dir(target: Path, root: Path, cfg: dict[str, Any]) -> Path:
     """Resolve the mirrored archive backup directory for a workspace file.
 
     Matches the longest configured prefix in cfg['backup_routing'] (falling back
-    to 'default') and mirrors the target's relative parent directory beneath it.
+    to 'default') and mirrors the target's relative parent directory beneath the
+    configured archive_dir (in-root or absolute out-of-root).
     """
     rel_posix = to_posix_rel(target, root)
-    archive_rel: str = cfg.get("workspace", {}).get("archive_dir", "archive")
     routing: dict[str, str] = cfg.get("backup_routing", {})
 
     # --- Longest-Prefix Route Selection ---
@@ -123,8 +123,9 @@ def resolve_backup_dir(target: Path, root: Path, cfg: dict[str, Any]) -> Path:
             break
 
     # --- Mirror Relative Parent Structure ---
+    archive_root = resolve_operational_dir(root, cfg, "archive_dir", "archive")
     rel_parent = Path(rel_posix).parent
-    return root.resolve() / archive_rel / bucket_name / rel_parent
+    return archive_root / bucket_name / rel_parent
 
 
 def create_safe_backup(
