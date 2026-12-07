@@ -3,39 +3,246 @@
 Hermetic file intake orchestrator for GenDesk Script Importer (gsi).
 
 Operational Role:
-    Scans the configured download/ staging directory, parses routing headers,
-    enforces mandatory Safe Backups on configured protected domains, prompts
-    before overwriting unprotected files unless --force is active, and moves
-    staged files to their canonical workspace destinations.
+ Resolves a single target project root using default_project from
+ gen_desk_tools.toml (falling back to 'gen_desk' only when omitted), locates
+ the single shared downloads directory from gen_desk_tools.toml / GDT config,
+ parses routing headers relative to the target project root, enforces mandatory
+ Safe Backups on protected domains (with out-of-root archive/log/report
+ support), and relocates staged files across drives/roots via
+ copy -> verify -> delete.
 
 Functions:
-    run_intake: Execute the end-to-end staging and relocation workflow.
+ run_intake: Execute the end-to-end shared-download intake and relocation workflow.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
-import shutil
+import os
+import tomllib
 from pathlib import Path
 from typing import Any
 
-from gen_desk_tools.core.backup import create_safe_backup, is_protected_domain
+from gen_desk_tools.core.backup import atomic_copy, create_safe_backup, is_protected_domain
 from gen_desk_tools.core.cli import prompt_yes_no
-from gen_desk_tools.core.config import load_gdt_config
+from gen_desk_tools.core.config import (
+    DEFAULT_GDT_CONFIG,
+    GDT_CONFIG_ENV_VAR,
+    GDT_REGISTRY_FILENAME,
+    find_registry_file,
+    load_gdt_config,
+    resolve_project_root,
+)
 from gen_desk_tools.core.logging import setup_tool_logger
-from gen_desk_tools.core.workspace import resolve_workspace_root, to_posix_rel
+from gen_desk_tools.core.workspace import (
+    resolve_operational_dir,
+    resolve_workspace_root,
+    to_posix_rel,
+)
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.5"
 
 __all__ = [
+    "FALLBACK_DEFAULT_PROJECT",
     "run_intake",
 ]
+
+FALLBACK_DEFAULT_PROJECT = "gen-desk"
+
+
+def _sha256_file(path: Path) -> str:
+    """Compute hex SHA-256 digest of a file in streaming chunks."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _copy_verify_and_delete(
+    candidate: Path,
+    dest_path: Path,
+    logger: logging.Logger,
+) -> bool:
+    """Copy candidate to dest_path atomically, verify integrity, and remove candidate."""
+    src_size = candidate.stat().st_size
+    src_hash = _sha256_file(candidate)
+
+    try:
+        atomic_copy(candidate, dest_path)
+    except Exception as exc:
+        logger.error("Failed to copy %s -> %s: %s", candidate, dest_path, exc)
+        print(f"[ERROR] Failed to copy '{candidate.name}': {exc}")
+        return False
+
+    if not dest_path.is_file():
+        logger.error("Verification failed: destination missing after copy: %s", dest_path)
+        print(f"[ERROR] Destination missing after copy for '{candidate.name}'.")
+        return False
+
+    dst_size = dest_path.stat().st_size
+    dst_hash = _sha256_file(dest_path)
+    if dst_size != src_size or dst_hash != src_hash:
+        dest_path.unlink(missing_ok=True)
+        logger.error(
+            "Verification failed for %s -> %s (size %d!=%d or hash mismatch); keeping source.",
+            candidate,
+            dest_path,
+            src_size,
+            dst_size,
+        )
+        print(f"[ERROR] Integrity check failed for '{candidate.name}'; source retained.")
+        return False
+
+    try:
+        candidate.unlink()
+    except OSError as exc:
+        logger.warning(
+            "Copied and verified %s -> %s, but failed to delete source %s: %s",
+            candidate,
+            dest_path,
+            candidate,
+            exc,
+        )
+        print(f"[WARN] Relocated '{candidate.name}', but could not remove source: {exc}")
+
+    return True
+
+
+def _locate_effective_registry(
+    *,
+    root_dir: Path | None,
+    config_path: Path | None,
+) -> Path | None:
+    """Locate the active registry TOML from GDT_CONFIG, config_path, root_dir, or walk."""
+    env_cfg = os.environ.get(GDT_CONFIG_ENV_VAR, "").strip()
+    if env_cfg:
+        candidate = Path(env_cfg).resolve()
+        if not candidate.is_file():
+            raise FileNotFoundError(f"{GDT_CONFIG_ENV_VAR} file not found: {candidate}")
+        return candidate
+
+    if config_path is not None:
+        resolved_cfg = config_path.resolve()
+        if not resolved_cfg.is_file():
+            raise FileNotFoundError(f"Explicit config file not found: {resolved_cfg}")
+        return resolved_cfg
+
+    if root_dir is not None:
+        local_registry = root_dir.resolve() / GDT_REGISTRY_FILENAME
+        if local_registry.is_file():
+            return local_registry
+
+    return find_registry_file(start_dir=root_dir)
+
+
+def _read_toml_data(registry_file: Path | None) -> dict[str, Any]:
+    """Load parsed TOML dictionary from registry_file or return empty dict."""
+    if registry_file is None:
+        return {}
+    with registry_file.open("rb") as handle:
+        loaded: dict[str, Any] = tomllib.load(handle)
+    return loaded
+
+
+def _read_toml_default_project(registry_data: dict[str, Any]) -> str:
+    """Read default_project from registry data, falling back to 'gen_desk'."""
+    raw_default = str(registry_data.get("default_project", "")).strip()
+    return raw_default if raw_default else FALLBACK_DEFAULT_PROJECT
+
+
+def _resolve_single_target_root(
+    *,
+    root_dir: Path | None,
+    project: str | None,
+    config_path: Path | None,
+) -> tuple[Path, dict[str, Any], Path | None, dict[str, Any]]:
+    """Resolve one target project root and merged GDT config without multi-root ambiguity."""
+    registry_file = _locate_effective_registry(root_dir=root_dir, config_path=config_path)
+    registry_data = _read_toml_data(registry_file)
+    toml_default_project = _read_toml_default_project(registry_data)
+    effective_project = (
+        project if project is not None else (None if root_dir is not None else toml_default_project)
+    )
+
+    target_root = resolve_project_root(
+        root_dir=root_dir,
+        project=effective_project,
+        config_path=config_path,
+    )
+    if root_dir is not None and effective_project is not None:
+        project_root = resolve_project_root(
+            root_dir=None,
+            project=effective_project,
+            config_path=config_path,
+        )
+        if target_root.resolve() != project_root.resolve():
+            raise ValueError(
+                f"Conflicting single-root targets: --root ({target_root}) != "
+                f"--project '{effective_project}' ({project_root})."
+            )
+
+    cfg = load_gdt_config(
+        root_dir=target_root,
+        config_path=config_path,
+        project=effective_project,
+    )
+    return target_root, cfg, registry_file, registry_data
+
+
+def _resolve_shared_download_dir(
+    target_root: Path,
+    cfg: dict[str, Any],
+    registry_file: Path | None,
+    registry_data: dict[str, Any],
+) -> Path:
+    """Resolve the single shared downloads folder from gen_desk_tools.toml / GDT config."""
+    anchor_root = target_root
+    if registry_file is not None:
+        anchor_root = registry_file.resolve().parent
+    else:
+        pkg_cfg_root = resolve_workspace_root(start_dir=Path(__file__).resolve())
+        if (pkg_cfg_root / GDT_REGISTRY_FILENAME).is_file():
+            anchor_root = pkg_cfg_root
+
+    default_dl = DEFAULT_GDT_CONFIG["workspace"]["download_dir"]
+    raw_dl: str | None = None
+
+    script_importer_cfg = cfg.get("script_importer")
+    if isinstance(script_importer_cfg, dict) and script_importer_cfg.get("download_dir"):
+        raw_dl = str(script_importer_cfg["download_dir"])
+
+    if raw_dl is None:
+        ws_dl = cfg.get("workspace", {}).get("download_dir")
+        if ws_dl and ws_dl != default_dl:
+            raw_dl = str(ws_dl)
+
+    if raw_dl is None and registry_data:
+        reg_si = registry_data.get("script_importer")
+        reg_ws = registry_data.get("workspace")
+        if isinstance(reg_si, dict) and reg_si.get("download_dir"):
+            raw_dl = str(reg_si["download_dir"])
+        elif isinstance(reg_ws, dict) and reg_ws.get("download_dir"):
+            raw_dl = str(reg_ws["download_dir"])
+
+    if raw_dl is None:
+        raw_dl = str(cfg.get("workspace", {}).get("download_dir", default_dl))
+
+    effective_cfg = {
+        **cfg,
+        "workspace": {
+            **cfg.get("workspace", {}),
+            "download_dir": raw_dl,
+        },
+    }
+    return resolve_operational_dir(anchor_root, effective_cfg, "download_dir", default_dl)
 
 
 def _handle_unparseable_candidate(
     candidate: Path,
-    download_dir_name: str,
+    download_dir_display: str,
     *,
     clean: bool,
     force: bool,
@@ -48,7 +255,7 @@ def _handle_unparseable_candidate(
         return
 
     confirmed = force or prompt_yes_no(
-        f"Delete unparseable file '{candidate.name}' from {download_dir_name}/?"
+        f"Delete unparseable file '{candidate.name}' from {download_dir_display}/?"
     )
     if confirmed:
         candidate.unlink(missing_ok=True)
@@ -65,7 +272,7 @@ def _relocate_candidate(
     force: bool,
     logger: logging.Logger,
 ) -> str | None:
-    """Apply Safe Backup / overwrite policy and move candidate to dest_path."""
+    """Apply Safe Backup / overwrite policy and copy -> verify -> delete candidate."""
     if dest_path.is_file():
         if is_protected_domain(dest_path, root_dir, cfg):
             # Protected domains always receive a Safe Backup, even under --force
@@ -77,7 +284,9 @@ def _relocate_candidate(
                 return None
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(candidate), str(dest_path))
+    if not _copy_verify_and_delete(candidate, dest_path, logger):
+        return None
+
     rel_dest = to_posix_rel(dest_path, root_dir)
     logger.info("FILE_CREATED: %s", rel_dest)
     return rel_dest
@@ -87,19 +296,19 @@ def _process_candidates(
     candidates: list[Path],
     resolved_root: Path,
     cfg: dict[str, Any],
-    download_dir_name: str,
+    download_dir_display: str,
     *,
     force: bool,
     clean: bool,
     logger: logging.Logger,
 ) -> list[str]:
-    """Parse, validate, and relocate all staged candidate files."""
+    """Parse, validate, and relocate all staged candidate files against resolved_root."""
     moved_files: list[str] = []
     for candidate in candidates:
         target_name, dest_path = parse_metadata_header(candidate, resolved_root)
         if not target_name or not dest_path:
             _handle_unparseable_candidate(
-                candidate, download_dir_name, clean=clean, force=force, logger=logger
+                candidate, download_dir_display, clean=clean, force=force, logger=logger
             )
             continue
 
@@ -118,54 +327,56 @@ def run_intake(
     verbose: bool = False,
     debug: bool = False,
     root_dir: Path | None = None,
+    project: str | None = None,
     config_path: Path | None = None,
 ) -> int:
-    """Execute the script importer intake pipeline against download/ and return a POSIX exit code.
+    """Execute the script importer intake pipeline and return a POSIX exit code.
 
     Args:
         force: Bypass interactive overwrite and clean prompts (never bypasses protected backups).
-        clean: Prompt to delete unparseable staged files from download/.
+        clean: Prompt to delete unparseable staged files from the shared downloads dir.
         verbose: Enable verbose console logging output.
         debug: Enable debug-level diagnostic logging output.
-        root_dir: Optional workspace root override.
+        root_dir: Optional explicit target project root override.
+        project: Optional target project name from gen_desk_tools.toml.
         config_path: Optional explicit TOML configuration file path.
     """
-    # --- Resolve Workspace, Config & Logger ---
     try:
-        resolved_root = resolve_workspace_root(cfg_root=root_dir)
-        cfg = load_gdt_config(root_dir=resolved_root, config_path=config_path)
+        resolved_root, cfg, registry_file, registry_data = _resolve_single_target_root(
+            root_dir=root_dir,
+            project=project,
+            config_path=config_path,
+        )
     except Exception as exc:
-        print(f"[ERROR] Failed to load GDT configuration: {exc}")
+        print(f"[ERROR] Failed to resolve GDT project/configuration: {exc}")
         return 1
 
     logger = setup_tool_logger("gsi", resolved_root, cfg, verbose=verbose, debug=debug)
-    download_dir_name = str(cfg.get("workspace", {}).get("download_dir", "download"))
-    download_dir = resolved_root / download_dir_name
+    download_dir = _resolve_shared_download_dir(resolved_root, cfg, registry_file, registry_data)
+    download_dir_display = download_dir.as_posix()
 
     if not download_dir.is_dir():
         logger.error("Download directory not found at %s", download_dir)
         print(f"Error: Download directory not found at {download_dir}")
         return 1
 
-    # --- Discover & Process Staged Candidates ---
     candidates = sorted(
         item for item in download_dir.iterdir() if item.is_file() and not item.name.startswith(".")
     )
     if not candidates:
-        print(f"No intake candidates found in {download_dir_name}/.")
+        print(f"No intake candidates found in {download_dir_display}/.")
         return 0
 
     moved_files = _process_candidates(
         candidates,
         resolved_root,
         cfg,
-        download_dir_name,
+        download_dir_display,
         force=force,
         clean=clean,
         logger=logger,
     )
 
-    # --- Report Summary ---
     if moved_files:
         print("Intake completed successfully. Relocated files:")
         for moved in moved_files:
