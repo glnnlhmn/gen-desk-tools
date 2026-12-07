@@ -13,12 +13,12 @@ Combined Radon cyclomatic complexity (CC), maintainability index (MI), and raw l
 
 | Module       | Version         | Canonical Description                                                                |
 | :----------- | :-------------- | :----------------------------------------------------------------------------------- |
-| `cli.py`     | `1.0.1+build.1` | Command-line interface entrypoint for GenDesk Radon Report (gdradon).                |
-| `scanner.py` | `1.0.1+build.1` | Combined Radon static analysis report generator (CC, MI, and RAW) for GenDesk Tools. |
+| `cli.py`     | `1.0.1+build.2` | Command-line interface entrypoint for GenDesk Radon Report (gdradon).                |
+| `scanner.py` | `1.0.1+build.2` | Combined Radon static analysis report generator (CC, MI, and RAW) for GenDesk Tools. |
 
 ## Public Exports & Consumption Contract
 Exports: `DEFAULT_MAX_DEPTH`, `MODE_TARGETS`, `__version__`, `build_combined_radon_report`, `build_parser`, `format_radon_section`, `generate_radon_report`, `main`, `run`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9f5bb2d30123d091 -->
+<!-- gdrm-hash: bb71e088c44ff1db -->

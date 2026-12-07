@@ -1,26 +1,11 @@
-# Path: src/gen_desk_tools/readme_gen/readme_gen.toml
-# Authoritative package documentation registry for gdrm
-# Scoped to audited foundation, domain model, entity collection, database packages,
-# and workstation developer tooling (src/gen_desk_tools)
-
-default_root = "."
-
-# ==============================================================================
-# 1. Top-Level GDA Framework & Core Infrastructure (gda.core, gda.io, gda.util)
-# ==============================================================================
+# Path: G:/My Drive/gen-desk-tools/src/gen_desk_tools/readme_gen/readme_gen.toml
+# Auto-synced by gen_desk_tools.readme_gen (gdrm --sync-manifest).
 
 [[packages]]
-path = "src/gda/core/enums"
-title = "Authoritative Enumeration Domains (src/gda/core/enums)"
-role = "Genealogical enums using GDAStrEnum and GDAIntEnum with coercion helpers. Covers sex, QuayScore, dates, locations, military, vital, and archival records."
-test_path = "tests/test_gda/test_core/test_enums"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/core/constants"
-title = "Domain, Military & Census Constants (src/gda/core/constants)"
-role = "Immutable bounds, code sets, and era year sets. Covers domain limits, military draft and service ranges, and census schedule years."
-test_path = "tests/test_gda/test_core/test_constants"
+path = "src/gda"
+title = "Genealogy Digital Archive Framework (src/gda)"
+role = "Top-level shared domain framework uniting core primitives, controlled enumerations, atomic/Safe-Backup I/O, helper utilities, the five-pillar domain model suite, in-memory domain entity collection managers, and the SQLite analytical database layer."
+test_path = "tests/test_gda"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
@@ -31,233 +16,53 @@ test_path = "tests/test_gda/test_core"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/io"
-title = "I/O, Safe Backup & Persistence Infrastructure (src/gda/io)"
-role = "Governs physical filesystem interactions, line-ending preserving UTF-8 file access, deterministic JSON serialization, atomic temporary staging, and automated pre-execution Safe Backups."
-test_path = "tests/test_gda/test_io"
+path = "src/gda/core/constants"
+title = "Domain, Military & Census Constants (src/gda/core/constants)"
+role = "Immutable bounds, code sets, and era year sets. Covers domain limits, military draft and service ranges, and census schedule years."
+test_path = "tests/test_gda/test_core/test_constants"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/util/id"
-title = "SmartID & Source UUIDv4 Mechanics (src/gda/util/id)"
-role = "Pure string-level identifier primitives for 6+ digit SmartID formatting, parsing, verification, and high-water sequence scanning (smart) alongside lowercase RFC 4122 UUIDv4 minting and verification (source)."
-test_path = "tests/test_gda/test_util"
+path = "src/gda/core/enums"
+title = "Authoritative Enumeration Domains (src/gda/core/enums)"
+role = "Genealogical enums using GDAStrEnum and GDAIntEnum with coercion helpers. Covers sex, QuayScore, dates, locations, military, vital, and archival records."
+test_path = "tests/test_gda/test_core/test_enums"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/util"
-title = "Identifier Mechanics, Text Sanitization & Phonetics (src/gda/util)"
-role = "Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id), display/token text cleaning, deduplication, ASCII transliteration, and slugging (text), and historical phonetic encodings (phonetics: Soundex, NYSIIS)."
-test_path = "tests/test_gda/test_util"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-# ==============================================================================
-# 2. Five-Pillar Domain Model Hierarchy (src/gda/model)
-# ==============================================================================
-
-[[packages]]
-path = "src/gda/model/atom"
-title = "Atomic Value Objects & Identifiers (src/gda/model/atom)"
-role = "Immutable Tier-0 atomic value objects enforcing strict domain constraints: 6-digit prefixed entity identifiers, RFC 4122 UUIDv4 strings, calendar dates, UTC timestamps, coordinates, scalars, and archival URNs."
-test_path = "tests/test_gda/test_model/test_atom"
+path = "src/gda/db"
+title = "Database Persistence, Session Lifecycle & Mapping Layer (src/gda/db)"
+role = "SQLite persistence foundation uniting DatabaseSessionManager (WAL mode, foreign keys, atomic transactions, nested savepoints), SchemaManager, modular analytical DDL migrations, bidirectional entity RowMappers, and the DatabaseError hierarchy."
+test_path = "tests/test_gda/test_db"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/model/base"
-title = "Composite Base Value Objects & Entity Envelopes (src/gda/model/base)"
-role = "Reusable Tier-1 and Tier-2 composite building blocks and subpackages (source/, name/): audit stamps, soft-deprecation tombstones, personal/institutional names, notes, media, transcripts, source citations and base records, base entity classes, and registry envelopes."
-test_path = "tests/test_gda/test_model/test_base"
+path = "src/gda/db/mapper"
+title = "Bidirectional Analytical Entity Row Mappers (src/gda/db/mapper)"
+role = "Lossless bidirectional relational row-to-model mappers translating the six core domain entities (Location, Site, Organization, Individual, Family, Fact) to and from flattened SQLite rows."
+test_path = "tests/test_gda/test_db/test_mapper"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/model/entity"
-title = "Canonical Master Graph Entities (src/gda/model/entity)"
-role = "Tier-3 master domain entities extending BaseEntity and enforcing relational integrity, temporal bounds, lineage hierarchies, and participant linkages (Fact, Family, Individual, Location, Organization, Site)."
-test_path = "tests/test_gda/test_model/test_entity"
+path = "src/gda/db/schema"
+title = "Schema Migration Coordinator & DDL Engine (src/gda/db/schema)"
+role = "Governs SQLite schema version discovery, idempotent migration execution, and atomic DDL bootstrap via SchemaManager."
+test_path = "tests/test_gda/test_db/test_schema"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/model/xref"
-title = "Cross-Reference & Derived Relational Index Models (src/gda/model/xref)"
-role = "Tier-4 decoupled, immutable relational edge dataclasses connecting individuals, families, organizations, facts, locations, sites, sources, media, and surnames with deterministic compound keys."
-test_path = "tests/test_gda/test_model/test_xref"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-# ==============================================================================
-# 3. Documentary Source Record Domains (src/gda/model/source)
-# ==============================================================================
-
-[[packages]]
-path = "src/gda/model/source/cemetery"
-title = "Cemetery Marker & Sexton Registry Records (src/gda/model/source/cemetery)"
-role = "Gravestone marker transcriptions, multi-interment memorials, plot registries, and sexton burial ledger records."
-test_path = "tests/test_gda/test_model/test_source/test_cemetery"
+path = "src/gda/db/schema/migrations"
+title = "Modular Analytical SQLite DDL Migration Registry (src/gda/db/schema/migrations)"
+role = "Versioned SQLite DDL migration scripts (v001_places through v005_indexes) provisioning flattened analytical entity tables, relational foreign keys, and B-Tree performance indexes."
+test_path = "tests/test_gda/test_db/test_schema"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/model/source/education"
-title = "Academic Credential & Institutional Education Records (src/gda/model/source/education)"
-role = "Academic diplomas, degree conferrals, institutional enrollment records, and scholastic achievement certificates."
-test_path = "tests/test_gda/test_model/test_source/test_education"
+path = "src/gda/entity"
+title = "Domain Entity Collection Managers & Relational Authorities (src/gda/entity)"
+role = "Top-level package facade uniting the shared BaseEntityCollection foundation (_base, _lifecycle, _validation) with atomic evolve() updates and the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites)."
+test_path = "tests/test_gda/test_entity"
 quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/enumerated/census/population"
-title = "US Federal Population Schedules 1790-1950 (src/gda/model/source/enumerated/census/population)"
-role = "Era-specific US Federal Census population schedule records and household/person line entries from 1790 through 1950."
-test_path = "tests/test_gda/test_model/test_source/test_enumerated/census/population"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/enumerated/census/supplemental"
-title = "Supplemental & Non-Population Census Schedules (src/gda/model/source/enumerated/census/supplemental)"
-role = "Agricultural, manufacturing, mortality, slave, and 1890 veterans supplemental census schedule records and line entries."
-test_path = "tests/test_gda/test_model/test_source/test_enumerated/census/supplemental"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/enumerated/census"
-title = "Census Schedule Foundations (src/gda/model/source/enumerated/census)"
-role = "Shared base abstractions and enumeration district metadata for population and non-population census schedules."
-test_path = "tests/test_gda/test_model/test_source/test_enumerated/census"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/enumerated/directories"
-title = "City, County & Occupational Directories (src/gda/model/source/enumerated/directories)"
-role = "Historical city, county, and business directory roll records capturing residential addresses, occupations, and spousal listings."
-test_path = "tests/test_gda/test_model/test_source/test_enumerated/directories"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/enumerated/taxes"
-title = "Tax Assessment & Septennial Rolls (src/gda/model/source/enumerated/taxes)"
-role = "Real and personal property tax assessment rolls, poll tax lists, and Pennsylvania Septennial Census enumerations."
-test_path = "tests/test_gda/test_model/test_source/test_enumerated/taxes"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/enumerated"
-title = "Enumerated Schedules, Directories & Tax Rolls (src/gda/model/source/enumerated)"
-role = "Multi-entry tabular roll and schedule records encompassing US Federal Census population and supplemental schedules, city/county directories, and tax assessment lists."
-test_path = "tests/test_gda/test_model/test_source/test_enumerated"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/immigration"
-title = "Passenger Manifests & Naturalization Records (src/gda/model/source/immigration)"
-role = "Ship passenger arrival manifests, border crossings, declarations of intention, petitions, and naturalization certificates."
-test_path = "tests/test_gda/test_model/test_source/test_immigration"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/land"
-title = "Land Deeds, Conveyances & Sovereign Grants (src/gda/model/source/land)"
-role = "Real property deeds, grantor/grantee conveyances, metes-and-bounds / PLSS parcel descriptions, and sovereign land patents."
-test_path = "tests/test_gda/test_model/test_source/test_land"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/manuscripts"
-title = "Family Bibles & Narrative Manuscripts (src/gda/model/source/manuscripts)"
-role = "Inscribed family Bible vital registers, personal diaries, correspondence, and unpublished genealogical manuscripts."
-test_path = "tests/test_gda/test_model/test_source/test_manuscripts"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/military/awards"
-title = "Military Valor & Service Awards (src/gda/model/source/military/awards)"
-role = "Valor citations, campaign medals, unit commendations, wound badges, and military decoration source records."
-test_path = "tests/test_gda/test_model/test_source/test_military/awards"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/military/casualty"
-title = "Military Casualties, POW & Burials (src/gda/model/source/military/casualty)"
-role = "Battlefield casualty reports, combat injury logs, prisoner-of-war internment records, and national cemetery military burials."
-test_path = "tests/test_gda/test_model/test_source/test_military/casualty"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/military/draft"
-title = "Military Conscription & Draft Registrations (src/gda/model/source/military/draft)"
-role = "Colonial militia rolls, Civil War draft consolidations, WWI and WWII draft registration cards, and modern Selective Service records."
-test_path = "tests/test_gda/test_model/test_source/test_military/draft"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/military/pension"
-title = "Military Pensions & Bounty Land Warrants (src/gda/model/source/military/pension)"
-role = "Veteran invalid pension claims, widow and dependent pension files, and military bounty land warrant applications."
-test_path = "tests/test_gda/test_model/test_source/test_military/pension"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/military/service"
-title = "Active Military Service & Discharge Records (src/gda/model/source/military/service)"
-role = "Enlistment contracts, company muster rolls, naval service postings, and formal separation/discharge certificates."
-test_path = "tests/test_gda/test_model/test_source/test_military/service"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/military"
-title = "Military Source Records Suite (src/gda/model/source/military)"
-role = "Evidentiary military source record models encompassing conscription, active service, pensions, bounty land, casualties, burials, and valor awards."
-test_path = "tests/test_gda/test_model/test_source/test_military"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/orgs"
-title = "Organizational Membership & Roster Source Records (src/gda/model/source/orgs)"
-role = "Documentary membership certificates, lodge initiation/demit records, and multi-entry institutional membership rosters."
-test_path = "tests/test_gda/test_model/test_source/test_orgs"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/other"
-title = "Miscellaneous & Unclassified Archival Records (src/gda/model/source/other)"
-role = "General evidentiary source records for bespoke or uncategorized historical artifacts not covered by specialized domain schemas."
-test_path = "tests/test_gda/test_model/test_source/test_other"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/probate"
-title = "Probate Wills & Estate Inventories (src/gda/model/source/probate)"
-role = "Last wills and testaments, codicils, testamentary bequests, letters of administration, and itemized estate appraisals."
-test_path = "tests/test_gda/test_model/test_source/test_probate"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/publications"
-title = "Newspapers, Periodicals & Bibliographic Catalogs (src/gda/model/source/publications)"
-role = "Published newspaper clippings, obituaries, marriage/legal notices, periodical articles, and master publication catalog entries."
-test_path = "tests/test_gda/test_model/test_source/test_publications"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source/vital"
-title = "Civil & Ecclesiastical Vital Records (src/gda/model/source/vital)"
-role = "Civil and parish birth, baptism, marriage, divorce, and death certificates and register entries."
-test_path = "tests/test_gda/test_model/test_source/test_vital"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model/source"
-title = "Archival Documentary Source Record Suite (src/gda/model/source)"
-role = "Unified Tier-3 documentary SourceRecord and EnumeratedRollRecord suite spanning all 12 historical and evidentiary domains."
-test_path = "tests/test_gda/test_model/test_source"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/model"
-title = "Authoritative Domain Model Suite (src/gda/model)"
-role = "Five-pillar structural data model hierarchy uniting atomic primitives (atom), composite base structures (base), canonical graph entities (entity), documentary source records (source), and derived cross-reference edges (xref)."
-test_path = "tests/test_gda/test_model"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-# ==============================================================================
-# 4. In-Memory Domain Entity Collection Managers (src/gda/entity)
-# ==============================================================================
 
 [[packages]]
 path = "src/gda/entity/facts"
@@ -302,54 +107,221 @@ test_path = "tests/test_gda/test_entity/test_sites"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/entity"
-title = "Domain Entity Collection Managers & Relational Authorities (src/gda/entity)"
-role = "Top-level package facade uniting the shared BaseEntityCollection foundation (_base, _lifecycle, _validation) with atomic evolve() updates and the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites)."
-test_path = "tests/test_gda/test_entity"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-# ==============================================================================
-# 5. Database Persistence, Schema Migrations & Row Mappers (src/gda/db)
-# ==============================================================================
-
-[[packages]]
-path = "src/gda/db/schema/migrations"
-title = "Modular Analytical SQLite DDL Migration Registry (src/gda/db/schema/migrations)"
-role = "Versioned SQLite DDL migration scripts (v001_places through v005_indexes) provisioning flattened analytical entity tables, relational foreign keys, and B-Tree performance indexes."
-test_path = "tests/test_gda/test_db/test_schema"
+path = "src/gda/io"
+title = "I/O, Safe Backup & Persistence Infrastructure (src/gda/io)"
+role = "Governs physical filesystem interactions, line-ending preserving UTF-8 file access, deterministic JSON serialization, atomic temporary staging, and automated pre-execution Safe Backups."
+test_path = "tests/test_gda/test_io"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/db/schema"
-title = "Schema Migration Coordinator & DDL Engine (src/gda/db/schema)"
-role = "Governs SQLite schema version discovery, idempotent migration execution, and atomic DDL bootstrap via SchemaManager."
-test_path = "tests/test_gda/test_db/test_schema"
+path = "src/gda/model"
+title = "Authoritative Domain Model Suite (src/gda/model)"
+role = "Five-pillar structural data model hierarchy uniting atomic primitives (atom), composite base structures (base), canonical graph entities (entity), documentary source records (source), and derived cross-reference edges (xref)."
+test_path = "tests/test_gda/test_model"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/db/mapper"
-title = "Bidirectional Analytical Entity Row Mappers (src/gda/db/mapper)"
-role = "Lossless bidirectional relational row-to-model mappers translating the six core domain entities (Location, Site, Organization, Individual, Family, Fact) to and from flattened SQLite rows."
-test_path = "tests/test_gda/test_db/test_mapper"
+path = "src/gda/model/atom"
+title = "Atomic Value Objects & Identifiers (src/gda/model/atom)"
+role = "Immutable Tier-0 atomic value objects enforcing strict domain constraints: 6-digit prefixed entity identifiers, RFC 4122 UUIDv4 strings, calendar dates, UTC timestamps, coordinates, scalars, and archival URNs."
+test_path = "tests/test_gda/test_model/test_atom"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/db"
-title = "Database Persistence, Session Lifecycle & Mapping Layer (src/gda/db)"
-role = "SQLite persistence foundation uniting DatabaseSessionManager (WAL mode, foreign keys, atomic transactions, nested savepoints), SchemaManager, modular analytical DDL migrations, bidirectional entity RowMappers, and the DatabaseError hierarchy."
-test_path = "tests/test_gda/test_db"
+path = "src/gda/model/base"
+title = "Composite Base Value Objects & Entity Envelopes (src/gda/model/base)"
+role = "Reusable Tier-1 and Tier-2 composite building blocks and subpackages (source/, name/): audit stamps, soft-deprecation tombstones, personal/institutional names, notes, media, transcripts, source citations and base records, base entity classes, and registry envelopes."
+test_path = "tests/test_gda/test_model/test_base"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda"
-title = "Genealogy Digital Archive Framework (src/gda)"
-role = "Top-level shared domain framework uniting core primitives, controlled enumerations, atomic/Safe-Backup I/O, helper utilities, the five-pillar domain model suite, in-memory domain entity collection managers, and the SQLite analytical database layer."
-test_path = "tests/test_gda"
+path = "src/gda/model/entity"
+title = "Canonical Master Graph Entities (src/gda/model/entity)"
+role = "Tier-3 master domain entities extending BaseEntity and enforcing relational integrity, temporal bounds, lineage hierarchies, and participant linkages (Fact, Family, Individual, Location, Organization, Site)."
+test_path = "tests/test_gda/test_model/test_entity"
 quality_gate = "100.00% Statement & Branch Coverage"
 
-# ==============================================================================
-# 6. Workstation & Developer Tooling Subpackages (src/gen_desk_tools)
-# ==============================================================================
+[[packages]]
+path = "src/gda/model/source"
+title = "Archival Documentary Source Record Suite (src/gda/model/source)"
+role = "Unified Tier-3 documentary SourceRecord and EnumeratedRollRecord suite spanning all 12 historical and evidentiary domains."
+test_path = "tests/test_gda/test_model/test_source"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/cemetery"
+title = "Cemetery Marker & Sexton Registry Records (src/gda/model/source/cemetery)"
+role = "Gravestone marker transcriptions, multi-interment memorials, plot registries, and sexton burial ledger records."
+test_path = "tests/test_gda/test_model/test_source/test_cemetery"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/education"
+title = "Academic Credential & Institutional Education Records (src/gda/model/source/education)"
+role = "Academic diplomas, degree conferrals, institutional enrollment records, and scholastic achievement certificates."
+test_path = "tests/test_gda/test_model/test_source/test_education"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated"
+title = "Enumerated Schedules, Directories & Tax Rolls (src/gda/model/source/enumerated)"
+role = "Multi-entry tabular roll and schedule records encompassing US Federal Census population and supplemental schedules, city/county directories, and tax assessment lists."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/census"
+title = "Census Schedule Foundations (src/gda/model/source/enumerated/census)"
+role = "Shared base abstractions and enumeration district metadata for population and non-population census schedules."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/census"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/census/population"
+title = "US Federal Population Schedules 1790-1950 (src/gda/model/source/enumerated/census/population)"
+role = "Era-specific US Federal Census population schedule records and household/person line entries from 1790 through 1950."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/census/population"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/census/supplemental"
+title = "Supplemental & Non-Population Census Schedules (src/gda/model/source/enumerated/census/supplemental)"
+role = "Agricultural, manufacturing, mortality, slave, and 1890 veterans supplemental census schedule records and line entries."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/census/supplemental"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/directories"
+title = "City, County & Occupational Directories (src/gda/model/source/enumerated/directories)"
+role = "Historical city, county, and business directory roll records capturing residential addresses, occupations, and spousal listings."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/directories"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/taxes"
+title = "Tax Assessment & Septennial Rolls (src/gda/model/source/enumerated/taxes)"
+role = "Real and personal property tax assessment rolls, poll tax lists, and Pennsylvania Septennial Census enumerations."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/taxes"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/immigration"
+title = "Passenger Manifests & Naturalization Records (src/gda/model/source/immigration)"
+role = "Ship passenger arrival manifests, border crossings, declarations of intention, petitions, and naturalization certificates."
+test_path = "tests/test_gda/test_model/test_source/test_immigration"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/land"
+title = "Land Deeds, Conveyances & Sovereign Grants (src/gda/model/source/land)"
+role = "Real property deeds, grantor/grantee conveyances, metes-and-bounds / PLSS parcel descriptions, and sovereign land patents."
+test_path = "tests/test_gda/test_model/test_source/test_land"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/manuscripts"
+title = "Family Bibles & Narrative Manuscripts (src/gda/model/source/manuscripts)"
+role = "Inscribed family Bible vital registers, personal diaries, correspondence, and unpublished genealogical manuscripts."
+test_path = "tests/test_gda/test_model/test_source/test_manuscripts"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military"
+title = "Military Source Records Suite (src/gda/model/source/military)"
+role = "Evidentiary military source record models encompassing conscription, active service, pensions, bounty land, casualties, burials, and valor awards."
+test_path = "tests/test_gda/test_model/test_source/test_military"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/awards"
+title = "Military Valor & Service Awards (src/gda/model/source/military/awards)"
+role = "Valor citations, campaign medals, unit commendations, wound badges, and military decoration source records."
+test_path = "tests/test_gda/test_model/test_source/test_military/awards"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/casualty"
+title = "Military Casualties, POW & Burials (src/gda/model/source/military/casualty)"
+role = "Battlefield casualty reports, combat injury logs, prisoner-of-war internment records, and national cemetery military burials."
+test_path = "tests/test_gda/test_model/test_source/test_military/casualty"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/draft"
+title = "Military Conscription & Draft Registrations (src/gda/model/source/military/draft)"
+role = "Colonial militia rolls, Civil War draft consolidations, WWI and WWII draft registration cards, and modern Selective Service records."
+test_path = "tests/test_gda/test_model/test_source/test_military/draft"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/pension"
+title = "Military Pensions & Bounty Land Warrants (src/gda/model/source/military/pension)"
+role = "Veteran invalid pension claims, widow and dependent pension files, and military bounty land warrant applications."
+test_path = "tests/test_gda/test_model/test_source/test_military/pension"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/service"
+title = "Active Military Service & Discharge Records (src/gda/model/source/military/service)"
+role = "Enlistment contracts, company muster rolls, naval service postings, and formal separation/discharge certificates."
+test_path = "tests/test_gda/test_model/test_source/test_military/service"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/orgs"
+title = "Organizational Membership & Roster Source Records (src/gda/model/source/orgs)"
+role = "Documentary membership certificates, lodge initiation/demit records, and multi-entry institutional membership rosters."
+test_path = "tests/test_gda/test_model/test_source/test_orgs"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/other"
+title = "Miscellaneous & Unclassified Archival Records (src/gda/model/source/other)"
+role = "General evidentiary source records for bespoke or uncategorized historical artifacts not covered by specialized domain schemas."
+test_path = "tests/test_gda/test_model/test_source/test_other"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/probate"
+title = "Probate Wills & Estate Inventories (src/gda/model/source/probate)"
+role = "Last wills and testaments, codicils, testamentary bequests, letters of administration, and itemized estate appraisals."
+test_path = "tests/test_gda/test_model/test_source/test_probate"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/publications"
+title = "Newspapers, Periodicals & Bibliographic Catalogs (src/gda/model/source/publications)"
+role = "Published newspaper clippings, obituaries, marriage/legal notices, periodical articles, and master publication catalog entries."
+test_path = "tests/test_gda/test_model/test_source/test_publications"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/vital"
+title = "Civil & Ecclesiastical Vital Records (src/gda/model/source/vital)"
+role = "Civil and parish birth, baptism, marriage, divorce, and death certificates and register entries."
+test_path = "tests/test_gda/test_model/test_source/test_vital"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/xref"
+title = "Cross-Reference & Derived Relational Index Models (src/gda/model/xref)"
+role = "Tier-4 decoupled, immutable relational edge dataclasses connecting individuals, families, organizations, facts, locations, sites, sources, media, and surnames with deterministic compound keys."
+test_path = "tests/test_gda/test_model/test_xref"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/util"
+title = "Identifier Mechanics, Text Sanitization & Phonetics (src/gda/util)"
+role = "Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id), display/token text cleaning, deduplication, ASCII transliteration, and slugging (text), and historical phonetic encodings (phonetics: Soundex, NYSIIS)."
+test_path = "tests/test_gda/test_util"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/util/id"
+title = "SmartID & Source UUIDv4 Mechanics (src/gda/util/id)"
+role = "Pure string-level identifier primitives for 6+ digit SmartID formatting, parsing, verification, and high-water sequence scanning (smart) alongside lowercase RFC 4122 UUIDv4 minting and verification (source)."
+test_path = "tests/test_gda/test_util"
+quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
 path = "src/gen_desk_tools"
@@ -359,17 +331,17 @@ test_path = "tests/test_gen_desk_tools"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gen_desk_tools/core"
-title = "GenDesk Tools Core Primitives (gen_desk_tools.core)"
-role = "Shared internal primitives for GenDesk Tools providing workspace root resolution, layered TOML configuration loading, atomic file writes and Safe Backup routing, logging setup, subprocess execution, and common CLI argument helpers."
-test_path = "tests/test_gen_desk_tools/test_core"
-quality_gate = "100.00% Statement & Branch Coverage"
-
-[[packages]]
 path = "src/gen_desk_tools/backup_mgr"
 title = "GenDesk Backup Manager (gdb)"
 role = "Safe Backup snapshot creation, four-section backup status audits, retention pruning, and single-file or batch restoration from archive backups or Git HEAD."
 test_path = "tests/test_gen_desk_tools/test_backup_mgr"
+quality_gate = "100.00% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/core"
+title = "GenDesk Tools Core Primitives (gen_desk_tools.core)"
+role = "Shared internal primitives for GenDesk Tools providing workspace root resolution, layered TOML configuration loading, atomic file writes and Safe Backup routing, logging setup, subprocess execution, and common CLI argument helpers."
+test_path = "tests/test_gen_desk_tools/test_core"
 quality_gate = "100.00% Statement & Branch Coverage"
 
 [[packages]]
