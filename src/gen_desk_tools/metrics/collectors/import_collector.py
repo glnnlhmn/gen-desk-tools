@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.1+build.4"
 
 __all__ = [
     "ImportEdgeRecord",
@@ -136,6 +136,17 @@ def _resolve_relative_import(
     return ".".join(base_parts) if base_parts else None
 
 
+def _resolve_import_from(
+    node: ast.ImportFrom,
+    source_module: str,
+    is_package: bool,
+) -> str | None:
+    """Resolve an ast.ImportFrom node to an absolute dotted module name."""
+    if node.level > 0:
+        return _resolve_relative_import(source_module, is_package, node.level, node.module)
+    return node.module
+
+
 def _extract_dynamic_import_target(node: ast.Call) -> str | None:
     """Extract a string-literal module name from importlib.import_module or __import__."""
     is_import_call = (
@@ -150,6 +161,23 @@ def _extract_dynamic_import_target(node: ast.Call) -> str | None:
     return None
 
 
+def _extract_node_imports(
+    node: ast.AST,
+    source_module: str,
+    is_package: bool,
+) -> tuple[str, ...]:
+    """Extract raw imported module name(s) from a single AST node."""
+    if isinstance(node, ast.Import):
+        return tuple(alias.name for alias in node.names)
+    if isinstance(node, ast.ImportFrom):
+        resolved = _resolve_import_from(node, source_module, is_package)
+        return (resolved,) if resolved else ()
+    if isinstance(node, ast.Call):
+        dynamic_target = _extract_dynamic_import_target(node)
+        return (dynamic_target,) if dynamic_target else ()
+    return ()
+
+
 def _extract_imports(
     tree: ast.Module,
     source_module: str,
@@ -158,26 +186,7 @@ def _extract_imports(
     """Extract sorted unique non-stdlib imported module names from an AST."""
     imported: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                imported.add(alias.name)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level > 0:
-                resolved = _resolve_relative_import(
-                    source_module,
-                    is_package,
-                    node.level,
-                    node.module,
-                )
-                if resolved:  # pragma: no branch
-                    imported.add(resolved)
-            else:
-                assert node.module is not None
-                imported.add(node.module)
-        elif isinstance(node, ast.Call):
-            dynamic_target = _extract_dynamic_import_target(node)
-            if dynamic_target:
-                imported.add(dynamic_target)
+        imported.update(_extract_node_imports(node, source_module, is_package))
     return tuple(sorted(mod for mod in imported if not _is_stdlib(mod)))
 
 

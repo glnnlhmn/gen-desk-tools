@@ -32,7 +32,7 @@ from gen_desk_tools.metrics.collectors.coverage_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition, load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 _COV_LOGGER = "gen_desk_tools.metrics.collectors.coverage_collector"
 
@@ -126,7 +126,7 @@ def test_format_missing_lines_handles_empty_and_ranges() -> None:
 
 @pytest.mark.integration
 def test_parse_coverage_json_normalizes_paths_and_computes_percentages(tmp_path: Path) -> None:
-    """Verify parse_coverage_JSON handles relative, inside-root, and outside-root paths."""
+    """Verify parse_coverage_json handles relative, inside-root, and outside-root paths."""
     inside = (tmp_path / "src" / "a.py").resolve()
     outside = (tmp_path.parent / "external_other.py").resolve()
     payload = {
@@ -181,7 +181,7 @@ def test_parse_coverage_json_normalizes_paths_and_computes_percentages(tmp_path:
 
 @pytest.mark.unit
 def test_parse_coverage_json_missing_file_returns_empty_dict(tmp_path: Path) -> None:
-    """Verify parse_coverage_JSON returns an empty dict when JSON does not exist."""
+    """Verify parse_coverage_json returns an empty dict when JSON does not exist."""
     assert parse_coverage_json(tmp_path / "missing.json", tmp_path) == {}
 
 
@@ -216,7 +216,7 @@ def test_run_pytest_coverage_empty_stdout_uses_exit_code_fallback(tmp_path: Path
     )
 
     def fake_runner(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(cmd, 2, stdout=" \n", stderr="err")
+        return subprocess.CompletedProcess(cmd, 2, stdout="  \n", stderr="err")
 
     result = run_pytest_coverage(cfg, batches, progress=None, runner=fake_runner)
 
@@ -377,7 +377,6 @@ def test_run_pytest_coverage_emits_info_verbose_and_debug_log_records(
 # ==========================================================================
 
 
-# TODO:  Fix error in this test
 @pytest.mark.integrity
 def test_coverage_dataclasses_are_immutable() -> None:
     """Verify FileCoverageMetrics and CoverageRunResult reject in-place mutation."""
