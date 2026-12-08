@@ -3,16 +3,16 @@
 Hermetic file intake orchestrator for GenDesk Script Importer (gsi).
 
 Operational Role:
- Resolves a single target project root using default_project from
- gen_desk_tools.toml (falling back to 'gen_desk' only when omitted), locates
- the single shared downloads directory from gen_desk_tools.toml / GDT config,
- parses routing headers relative to the target project root, enforces mandatory
- Safe Backups on protected domains (with out-of-root archive/log/report
- support), and relocates staged files across drives/roots via
- copy -> verify -> delete.
+    Resolves a single target project root using default_project from
+    gen_desk_tools.toml (falling back to 'gen-desk' only when omitted), locates
+    the single shared downloads directory from gen_desk_tools.toml / GDT config,
+    parses routing headers relative to the target project root, enforces mandatory
+    Safe Backups on protected domains (with out-of-root archive/log/report
+    support), and relocates staged files across drives/roots via
+    copy -> verify -> delete.
 
 Functions:
- run_intake: Execute the end-to-end shared-download intake and relocation workflow.
+    run_intake: Execute the end-to-end shared-download intake and relocation workflow.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.1+build.5"
+__version__ = "1.0.1+build.6"
 
 __all__ = [
     "FALLBACK_DEFAULT_PROJECT",
@@ -144,11 +144,11 @@ def _read_toml_data(registry_file: Path | None) -> dict[str, Any]:
         return {}
     with registry_file.open("rb") as handle:
         loaded: dict[str, Any] = tomllib.load(handle)
-    return loaded
+        return loaded
 
 
 def _read_toml_default_project(registry_data: dict[str, Any]) -> str:
-    """Read default_project from registry data, falling back to 'gen_desk'."""
+    """Read default_project from registry data, falling back to 'gen-desk'."""
     raw_default = str(registry_data.get("default_project", "")).strip()
     return raw_default if raw_default else FALLBACK_DEFAULT_PROJECT
 
@@ -192,6 +192,48 @@ def _resolve_single_target_root(
     return target_root, cfg, registry_file, registry_data
 
 
+def _resolve_download_anchor_root(target_root: Path, registry_file: Path | None) -> Path:
+    """Resolve the anchor root used to evaluate relative download_dir paths."""
+    if registry_file is not None:
+        return registry_file.resolve().parent
+    pkg_cfg_root = resolve_workspace_root(start_dir=Path(__file__).resolve())
+    if (pkg_cfg_root / GDT_REGISTRY_FILENAME).is_file():
+        return pkg_cfg_root
+    return target_root
+
+
+def _section_download_dir(mapping: dict[str, Any], section: str) -> str | None:
+    """Return a non-empty download_dir string from mapping[section], or None."""
+    sub = mapping.get(section)
+    if isinstance(sub, dict) and sub.get("download_dir"):
+        return str(sub["download_dir"])
+    return None
+
+
+def _extract_raw_download_dir(
+    cfg: dict[str, Any],
+    registry_data: dict[str, Any],
+    default_dl: str,
+) -> str:
+    """Select the highest-precedence download_dir from merged config and registry data."""
+    cfg_si = _section_download_dir(cfg, "script_importer")
+    if cfg_si is not None:
+        return cfg_si
+
+    ws_dl = cfg.get("workspace", {}).get("download_dir")
+    if ws_dl and ws_dl != default_dl:
+        return str(ws_dl)
+
+    if registry_data:
+        reg_dl = _section_download_dir(registry_data, "script_importer") or _section_download_dir(
+            registry_data, "workspace"
+        )
+        if reg_dl is not None:
+            return reg_dl
+
+    return str(cfg.get("workspace", {}).get("download_dir", default_dl))
+
+
 def _resolve_shared_download_dir(
     target_root: Path,
     cfg: dict[str, Any],
@@ -199,37 +241,9 @@ def _resolve_shared_download_dir(
     registry_data: dict[str, Any],
 ) -> Path:
     """Resolve the single shared downloads folder from gen_desk_tools.toml / GDT config."""
-    anchor_root = target_root
-    if registry_file is not None:
-        anchor_root = registry_file.resolve().parent
-    else:
-        pkg_cfg_root = resolve_workspace_root(start_dir=Path(__file__).resolve())
-        if (pkg_cfg_root / GDT_REGISTRY_FILENAME).is_file():
-            anchor_root = pkg_cfg_root
-
+    anchor_root = _resolve_download_anchor_root(target_root, registry_file)
     default_dl = DEFAULT_GDT_CONFIG["workspace"]["download_dir"]
-    raw_dl: str | None = None
-
-    script_importer_cfg = cfg.get("script_importer")
-    if isinstance(script_importer_cfg, dict) and script_importer_cfg.get("download_dir"):
-        raw_dl = str(script_importer_cfg["download_dir"])
-
-    if raw_dl is None:
-        ws_dl = cfg.get("workspace", {}).get("download_dir")
-        if ws_dl and ws_dl != default_dl:
-            raw_dl = str(ws_dl)
-
-    if raw_dl is None and registry_data:
-        reg_si = registry_data.get("script_importer")
-        reg_ws = registry_data.get("workspace")
-        if isinstance(reg_si, dict) and reg_si.get("download_dir"):
-            raw_dl = str(reg_si["download_dir"])
-        elif isinstance(reg_ws, dict) and reg_ws.get("download_dir"):
-            raw_dl = str(reg_ws["download_dir"])
-
-    if raw_dl is None:
-        raw_dl = str(cfg.get("workspace", {}).get("download_dir", default_dl))
-
+    raw_dl = _extract_raw_download_dir(cfg, registry_data, default_dl)
     effective_cfg = {
         **cfg,
         "workspace": {
@@ -380,7 +394,7 @@ def run_intake(
     if moved_files:
         print("Intake completed successfully. Relocated files:")
         for moved in moved_files:
-            print(f" -> {moved}")
+            print(f"  -> {moved}")
     else:
         print("No files were relocated.")
 
