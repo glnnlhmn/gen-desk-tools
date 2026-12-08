@@ -15,7 +15,7 @@ import pytest
 
 from gen_desk_tools.readme_gen import cli
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -26,7 +26,7 @@ __version__ = "1.0.1+build.1"
 @pytest.mark.smoke
 @pytest.mark.unit
 def test_build_parser_parses_positional_and_common_flags() -> None:
-    """Verify build_parser registers positional target, -f, --packages-config, and core flags."""
+    """Verify build_parser registers positional target, --scope, --project, and core flags."""
     parser = cli.build_parser()
     args = parser.parse_args(
         ["gda", "-f", "-v", "--debug", "--packages-config", "manifest.toml", "--root", "/repo"]
@@ -40,10 +40,14 @@ def test_build_parser_parses_positional_and_common_flags() -> None:
     assert args.packages_config == Path("manifest.toml")
     assert args.root == Path("/repo")
 
+    scoped = parser.parse_args(["--project", "gen-desk-tools", "--scope", "gdt"])
+    assert scoped.project == "gen-desk-tools"
+    assert scoped.target_opt == "gdt"
+
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Named -t/--target precedence, exit-code propagation, and __main__ shim.
+# Note: Named -t/--target/--scope precedence, exit-code propagation, __main__ shim.
 # ==========================================================================
 
 
@@ -51,7 +55,7 @@ def test_build_parser_parses_positional_and_common_flags() -> None:
 def test_main_dispatches_to_run_and_exits_with_status_code(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify main() prefers -t/--target over positional target and calls sys.exit."""
+    """Verify main() prefers -t/--target/--scope over positional target and forwards --project."""
     captured: dict[str, Any] = {}
 
     def _fake_run(**kwargs: Any) -> int:
@@ -61,10 +65,11 @@ def test_main_dispatches_to_run_and_exits_with_status_code(
     monkeypatch.setattr(cli, "run", _fake_run)
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["positional_pkg", "-t", "cli", "-f"])
+        cli.main(["positional_pkg", "--scope", "cli", "--project", "gen-desk", "-f"])
 
     assert exc_info.value.code == 0
     assert captured["target"] == "cli"
+    assert captured["project"] == "gen-desk"
     assert captured["force"] is True
 
 
