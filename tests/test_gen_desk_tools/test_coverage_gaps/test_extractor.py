@@ -1,6 +1,7 @@
 """Path: tests/test_gen_desk_tools/test_coverage_gaps/test_extractor.py
 
-Unit, regression, and integration tests for gen_desk_tools.coverage_gaps.extractor.
+Unit, regression, property-based, and integration tests for
+gen_desk_tools.coverage_gaps.extractor.
 """
 
 from __future__ import annotations
@@ -8,10 +9,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report, parse_gap_range
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -40,8 +43,8 @@ def test_generate_gap_report_extracts_numbered_range_into_reports_dir(tmp_path: 
 
 
 # ==========================================================================
-# GROUP 2: Range Parsing Logic
-# Note: Single lines, reversed ranges, pytest-cov branch arrows, and clamping.
+# GROUP 2: Range Parsing Logic & Hypothesis Properties
+# Note: Single lines, reversed ranges, branch arrows, and clamping invariants.
 # ==========================================================================
 
 
@@ -49,11 +52,30 @@ def test_generate_gap_report_extracts_numbered_range_into_reports_dir(tmp_path: 
 def test_parse_gap_range_handles_full_file_single_line_and_branch_arrows() -> None:
     """Verify parse_gap_range normalizes None, single lines, reversed spans, and arrows."""
     assert parse_gap_range(None, 10) == (1, 10, "1-10")
-    assert parse_gap_range("   ", 10) == (1, 10, "1-10")
+    assert parse_gap_range("  ", 10) == (1, 10, "1-10")
     assert parse_gap_range("5", 10) == (5, 5, "5")
     assert parse_gap_range("99", 10) == (10, 10, "10")
     assert parse_gap_range("8 - 3", 10) == (3, 8, "3-8")
     assert parse_gap_range("4->7", 10) == (4, 7, "4-7")
+
+
+@pytest.mark.unit
+@given(
+    n1=st.integers(min_value=0, max_value=500),
+    n2=st.integers(min_value=0, max_value=500),
+    sep=st.sampled_from(["-", "->", " - "]),
+    total_lines=st.integers(min_value=1, max_value=200),
+)
+def test_parse_gap_range_property_always_clamps_within_file_bounds(
+    n1: int,
+    n2: int,
+    sep: str,
+    total_lines: int,
+) -> None:
+    """Verify parse_gap_range always returns 1 <= start <= end <= total_lines."""
+    start, end, label = parse_gap_range(f"{n1}{sep}{n2}", total_lines)
+    assert 1 <= start <= end <= total_lines
+    assert label == f"{start}-{end}"
 
 
 @pytest.mark.regression

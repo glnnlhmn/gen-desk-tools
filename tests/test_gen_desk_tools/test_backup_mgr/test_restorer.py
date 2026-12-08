@@ -1,15 +1,19 @@
 """Path: tests/test_gen_desk_tools/test_backup_mgr/test_restorer.py
 
-Unit, regression, and integration tests for gen_desk_tools.backup_mgr.restorer.
+Unit, regression, property-based, and integration tests for
+gen_desk_tools.backup_mgr.restorer.
 """
 
 from __future__ import annotations
 
 import logging
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from gen_desk_tools.backup_mgr.restorer import (
     find_latest_archive_backup,
@@ -20,7 +24,7 @@ from gen_desk_tools.backup_mgr.restorer import (
 )
 from gen_desk_tools.core.config import load_gdt_config
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -54,7 +58,7 @@ def test_restore_file_entry_restores_newest_archive_snapshot(gdt_workspace: Path
 
 # ==========================================================================
 # GROUP 2: Manifest Parsing, Snapshot Discovery & Git Fallback
-# Note: parse_restore_list, find_latest_archive_backup, and restore_from_git.
+# Note: parse_restore_list (including Hypothesis), snapshot discovery, Git.
 # ==========================================================================
 
 
@@ -66,6 +70,29 @@ def test_parse_restore_list_filters_comments_and_normalizes_slashes(tmp_path: Pa
     manifest = tmp_path / "list.txt"
     manifest.write_text("# comment\n\nsrc\\gda\\a.py\ntests/test_gda/b.py\n", encoding="utf-8")
     assert parse_restore_list(manifest) == ["src/gda/a.py", "tests/test_gda/b.py"]
+
+
+@pytest.mark.unit
+@given(
+    lines=st.lists(
+        st.text(
+            alphabet=st.characters(
+                whitelist_categories=("Ll", "Lu", "Nd"),
+                whitelist_characters="#/\\._ -",
+            ),
+            max_size=24,
+        ),
+        max_size=12,
+    )
+)
+def test_parse_restore_list_property_normalizes_and_excludes_comments(lines: list[str]) -> None:
+    """Verify parse_restore_list never emits blank lines, comment lines, or backslashes."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        manifest = Path(tmp_dir) / "manifest.txt"
+        manifest.write_text("\n".join(lines), encoding="utf-8")
+        parsed = parse_restore_list(manifest)
+
+    assert all(item and not item.startswith("#") and "\\" not in item for item in parsed)
 
 
 @pytest.mark.unit

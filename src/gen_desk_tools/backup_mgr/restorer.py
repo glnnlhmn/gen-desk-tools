@@ -29,7 +29,7 @@ from gen_desk_tools.core.backup import atomic_copy, is_protected_domain
 from gen_desk_tools.core.process import run_command
 from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "BackupCandidate",
@@ -46,6 +46,18 @@ class BackupCandidate(NamedTuple):
 
     path: Path
     timestamp: datetime
+
+
+def _log_result(
+    ok: bool,
+    msg: str,
+    logger: logging.Logger | None,
+    level: int,
+) -> tuple[bool, str]:
+    """Emit a log message when logger is active and return (ok, msg)."""
+    if logger is not None:
+        logger.log(level, msg)
+    return ok, msg
 
 
 def parse_restore_list(manifest_path: Path) -> list[str]:
@@ -109,37 +121,46 @@ def restore_file_entry(
     try:
         posix_rel = to_posix_rel(target, root_dir)
     except ValueError:
-        msg = f"REJECTED (outside workspace root): {rel_path}"
-        if logger:
-            logger.warning(msg)
-        return False, msg
+        return _log_result(
+            False,
+            f"REJECTED (outside workspace root): {rel_path}",
+            logger,
+            logging.WARNING,
+        )
 
     if not is_protected_domain(target, root_dir, cfg):
-        msg = f"REJECTED (outside protected code domains): {posix_rel}"
-        if logger:
-            logger.warning(msg)
-        return False, msg
+        return _log_result(
+            False,
+            f"REJECTED (outside protected code domains): {posix_rel}",
+            logger,
+            logging.WARNING,
+        )
 
     archive_root = resolve_operational_dir(root_dir, cfg, "archive_dir", "archive")
     candidate = find_latest_archive_backup(posix_rel, archive_root)
-
     if candidate is not None:
         atomic_copy(candidate.path, target)
-        msg = f"RESTORED (archive): {posix_rel} <- {candidate.path.name}"
-        if logger:
-            logger.info(msg)
-        return True, msg
+        return _log_result(
+            True,
+            f"RESTORED (archive): {posix_rel} <- {candidate.path.name}",
+            logger,
+            logging.INFO,
+        )
 
     if restore_from_git(Path(posix_rel), root_dir):
-        msg = f"RESTORED (git HEAD): {posix_rel}"
-        if logger:
-            logger.info(msg)
-        return True, msg
+        return _log_result(
+            True,
+            f"RESTORED (git HEAD): {posix_rel}",
+            logger,
+            logging.INFO,
+        )
 
-    msg = f"FAILED (no archive backup or git HEAD entry): {posix_rel}"
-    if logger:
-        logger.error(msg)
-    return False, msg
+    return _log_result(
+        False,
+        f"FAILED (no archive backup or git HEAD entry): {posix_rel}",
+        logger,
+        logging.ERROR,
+    )
 
 
 def restore_batch_from_list(

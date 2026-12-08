@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "ModuleHygieneRecord",
@@ -141,6 +141,32 @@ def _dirs_match_patterns(dirs: tuple[Path, ...], patterns: tuple[str, ...]) -> b
     )
 
 
+def _matches_parent_test_dirs(
+    workspace_root: Path,
+    subsys: str,
+    middle: tuple[str, ...],
+    patterns: tuple[str, ...],
+) -> bool:
+    """Check flattened parent test directories for a matching test module."""
+    if len(middle) < 2:
+        return False
+    parent_dirs = _candidate_test_dirs(workspace_root, subsys, middle[:-1])
+    return _dirs_match_patterns(parent_dirs, patterns)
+
+
+def _matches_consolidated_test(
+    workspace_root: Path,
+    subsys: str,
+    middle: tuple[str, ...],
+) -> bool:
+    """Check whether a consolidated test_<pkg>.py exists for eligible packages."""
+    if not middle or middle[-1] not in _CONSOLIDATED_TEST_PACKAGES:
+        return False
+    parent_dirs = _candidate_test_dirs(workspace_root, subsys, middle[:-1])
+    consolidated_name = f"test_{middle[-1]}.py"
+    return any((candidate / consolidated_name).is_file() for candidate in parent_dirs)
+
+
 def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
     """Check whether a corresponding test file exists under tests/.
 
@@ -148,9 +174,7 @@ def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
     split test suites (test_*<stem>_*.py, e.g. test_archival_enums.py).
     Supports direct mirrored paths (tests/test_<subsys>/<pkg>/), prefixed
     subdirectories (tests/test_<subsys>/test_<pkg>/), flattened parent test
-    directories (e.g. test_metrics/test_coverage_collector.py for
-    metrics/collectors/coverage_collector.py), and consolidated package test
-    suites (e.g. test_migrations.py, test_exporters.py).
+    directories, and consolidated package test suites.
     Exempts __init__.py, __main__.py, and private helper modules (_*.py).
     """
     parts = Path(rel_path).parts
@@ -164,20 +188,11 @@ def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
     stem = Path(parts[-1]).stem
     patterns = (f"test_*{stem}.py", f"test_*{stem}_*.py")
 
-    if _dirs_match_patterns(_candidate_test_dirs(workspace_root, subsys, middle), patterns):
-        return True
-
-    if len(middle) >= 2:
-        parent_dirs = _candidate_test_dirs(workspace_root, subsys, middle[:-1])
-        if _dirs_match_patterns(parent_dirs, patterns):
-            return True
-
-    if middle and middle[-1] in _CONSOLIDATED_TEST_PACKAGES:
-        parent_dirs = _candidate_test_dirs(workspace_root, subsys, middle[:-1])
-        consolidated_name = f"test_{middle[-1]}.py"
-        return any((candidate / consolidated_name).is_file() for candidate in parent_dirs)
-
-    return False
+    return (
+        _dirs_match_patterns(_candidate_test_dirs(workspace_root, subsys, middle), patterns)
+        or _matches_parent_test_dirs(workspace_root, subsys, middle, patterns)
+        or _matches_consolidated_test(workspace_root, subsys, middle)
+    )
 
 
 def _build_flags(
