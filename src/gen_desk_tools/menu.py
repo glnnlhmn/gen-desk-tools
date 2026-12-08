@@ -30,7 +30,11 @@ from typing import Any
 
 from gen_desk_tools.backup_mgr import cli as backup_cli
 from gen_desk_tools.core.cli import add_common_args, prompt_int_default
-from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
+from gen_desk_tools.core.config import (
+    DEFAULT_PROJECT_NAME,
+    load_gdt_config,
+    resolve_project_root,
+)
 from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MODE_TARGETS
 from gen_desk_tools.coverage_gaps import cli as gaps_cli
@@ -40,7 +44,7 @@ from gen_desk_tools.readme_gen import cli as readme_cli
 from gen_desk_tools.script_importer import cli as gsi_cli
 from gen_desk_tools.structure import cli as structure_cli
 
-__version__ = "1.0.1+build.4"
+__version__ = "1.0.1+build.7"
 
 __all__ = [
     "MenuSession",
@@ -70,6 +74,7 @@ class MenuSession:
     Attributes:
         root: Resolved workspace root directory for the active session.
         project: Active kebab-case project key from gen_desk_tools.toml, or None.
+        explicit_root: Whether the session was launched with an explicit --root override.
         config_path: Optional explicit TOML configuration file override.
         mode: Active target subsystem scope/mode (e.g., 'gd_tools', 'gda', 'all').
         include_tests: Whether report tools include matching test directories.
@@ -82,6 +87,7 @@ class MenuSession:
 
     root: Path
     project: str | None = None
+    explicit_root: bool = False
     config_path: Path | None = None
     mode: str = "gd_tools"
     include_tests: bool = False
@@ -94,12 +100,13 @@ class MenuSession:
     def common_argv(self) -> list[str]:
         """Build common CLI flags propagating project/root, config, verbose, debug, and prompts.
 
-        Emits --project when an active project is set (avoiding conflicting
-        --root + --project combinations in downstream CLIs), falling back to
-        --root otherwise.
+        Emits --project when an active project is set without an explicit --root
+        override, falling back to --root otherwise.
         """
         argv: list[str] = (
-            ["--project", self.project] if self.project else ["--root", str(self.root)]
+            ["--project", self.project]
+            if (self.project and not self.explicit_root)
+            else ["--root", str(self.root)]
         )
         if self.config_path is not None:
             argv.extend(["--config", str(self.config_path)])
@@ -437,6 +444,7 @@ def _switch_session_project(
 
     session.project = new_proj
     session.root = new_root
+    session.explicit_root = False
     session.mode = str(new_cfg.get("default_mode", session.mode))
     session.reports_dir = Path(str(new_cfg.get("workspace", {}).get("reports_dir", "reports")))
     new_logger = _rebuild_logger(session, new_cfg)
@@ -537,13 +545,13 @@ def _print_configure_menu(session: MenuSession) -> None:
     """Display the 8-option Configure Session Options submenu."""
     proj_label = session.project or "(custom root)"
     print("\n--- Configure Session Options ---")
-    print(f"  1. Target Mode        [{session.mode}]")
-    print(f"  2. Include Tests      [{_on_off(session.include_tests)}]")
-    print(f"  3. Reports Directory  [{session.reports_dir}]")
-    print(f"  4. Verbose Output     [{_on_off(session.verbose)}]")
-    print(f"  5. Debug Logging      [{_on_off(session.debug)}]")
-    print(f"  6. Force Mode         [{_on_off(session.force)}]")
-    print(f"  7. Target Project     [{proj_label}]")
+    print(f"  1. Target Mode [{session.mode}]")
+    print(f"  2. Include Tests [{_on_off(session.include_tests)}]")
+    print(f"  3. Reports Directory [{session.reports_dir}]")
+    print(f"  4. Verbose Output [{_on_off(session.verbose)}]")
+    print(f"  5. Debug Logging [{_on_off(session.debug)}]")
+    print(f"  6. Force Mode [{_on_off(session.force)}]")
+    print(f"  7. Target Project [{proj_label}]")
     print("  0. Back")
 
 
@@ -572,7 +580,7 @@ def _show_current_session(session: MenuSession, _logger: logging.Logger) -> None
     """Print active project, workspace root, and formatted session banner."""
     print(f"Active Project: {session.project or '(custom root)'}")
     print(f"Workspace Root: {session.root}")
-    print(f"Active Config:  {session.status_banner()}")
+    print(f"Active Config: {session.status_banner()}")
 
 
 _MAIN_MENU_HANDLERS: dict[str, Callable[[MenuSession, logging.Logger], None]] = {
@@ -594,6 +602,27 @@ def _print_main_menu(session: MenuSession) -> None:
     print("  0. Exit")
 
 
+def _validate_root_project_pair(
+    root: Path,
+    root_arg: Path | None,
+    project_arg: str | None,
+    config_path: Path | None,
+) -> None:
+    """Raise ValueError when --root and --project point to conflicting roots."""
+    if root_arg is None or project_arg is None:
+        return
+    project_root = resolve_project_root(
+        root_dir=None,
+        project=project_arg,
+        config_path=config_path,
+    )
+    if root.resolve() != project_root.resolve():
+        raise ValueError(
+            f"Conflicting --root ({root.resolve()}) and --project '{project_arg}' "
+            f"(expected root {project_root.resolve()})."
+        )
+
+
 def _init_session(
     args: argparse.Namespace,
 ) -> tuple[MenuSession, dict[str, Any], logging.Logger] | None:
@@ -604,11 +633,17 @@ def _init_session(
             project=args.project,
             config_path=args.config,
         )
+        _validate_root_project_pair(root, args.root, args.project, args.config)
         cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}")
         return None
 
+    active_project = (
+        args.project.strip()
+        if isinstance(args.project, str) and args.project.strip()
+        else str(cfg.get("project") or DEFAULT_PROJECT_NAME)
+    )
     reports_dir = (
         args.reports_dir
         if args.reports_dir is not None
@@ -617,7 +652,8 @@ def _init_session(
     mode = str(args.mode) if args.mode else str(cfg.get("default_mode", "gd_tools"))
     session = MenuSession(
         root=root,
-        project=args.project,
+        project=active_project,
+        explicit_root=(args.root is not None),
         config_path=args.config,
         mode=mode,
         reports_dir=reports_dir,

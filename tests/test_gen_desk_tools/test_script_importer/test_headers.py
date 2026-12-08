@@ -12,7 +12,7 @@ import pytest
 
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -153,7 +153,7 @@ def test_parse_metadata_header_ipynb_reads_metadata_and_cell_fallback(tmp_path: 
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: 3-line scan boundary, TOML comment priority, and Notebooks without headers.
+# Note: 3-line scan boundary, BOM/CRLF headers, TOML priority, and Notebooks.
 # ==========================================================================
 
 
@@ -227,6 +227,49 @@ def test_parse_metadata_header_ipynb_without_path_in_metadata_or_cells_returns_n
 
     assert parse_metadata_header(nb_empty_cells, tmp_path) == (None, None)
     assert parse_metadata_header(nb_plain_cell, tmp_path) == (None, None)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("filename", "raw_text", "expected_name", "expected_rel"),
+    [
+        (
+            "bom_py.py",
+            '"""Path: src/gen_desk_tools/bom_mod.py\r\n\r\nDoc.\r\n"""\r\n',
+            "bom_mod.py",
+            "src/gen_desk_tools/bom_mod.py",
+        ),
+        (
+            "bom_md.md",
+            "<!-- Path: docs/bom_note.md -->\r\n# Title\r\n",
+            "bom_note.md",
+            "docs/bom_note.md",
+        ),
+        (
+            "bom_json.json",
+            '{\r\n  "_path": "schemas/bom_item.json",\r\n  "type": "object"\r\n}\r\n',
+            "bom_item.json",
+            "schemas/bom_item.json",
+        ),
+    ],
+    ids=["py_bom_crlf", "md_bom_crlf", "json_bom_crlf"],
+)
+def test_parse_metadata_header_handles_utf8_bom_and_crlf(
+    tmp_path: Path,
+    filename: str,
+    raw_text: str,
+    expected_name: str,
+    expected_rel: str,
+) -> None:
+    """Verify UTF-8 BOM and CRLF line endings parse cleanly across .py, .md, and .json."""
+    # Rare test (RARE-03): Windows editors often emit UTF-8 BOM + CRLF headers.
+    staged = tmp_path / filename
+    staged.write_bytes(b"\xef\xbb\xbf" + raw_text.encode("utf-8"))
+
+    name, dest = parse_metadata_header(staged, tmp_path)
+
+    assert name == expected_name
+    assert dest == (tmp_path / expected_rel).resolve()
 
 
 # ==========================================================================
