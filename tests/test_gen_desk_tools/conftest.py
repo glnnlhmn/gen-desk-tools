@@ -5,12 +5,36 @@ Shared hermetic pytest fixtures for the GenDesk Tools test suite.
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
+
+_TOOL_LOGGER_NAMES: tuple[str, ...] = (
+    "gsi",
+    "gd-menu",
+    "gdb",
+    "gdradon",
+    "gd-struct",
+    "gdrm",
+    "gd-gaps",
+    "gd-metrics",
+)
+
+
+@pytest.fixture(autouse=True)
+def close_tool_loggers() -> Iterator[None]:
+    """Close and remove GDT tool logger handlers after each test to prevent Windows file locks."""
+    yield
+    for name in _TOOL_LOGGER_NAMES:
+        logger = logging.getLogger(name)
+        for handler in list(logger.handlers):
+            handler.close()
+            logger.removeHandler(handler)
 
 
 @pytest.fixture
@@ -67,3 +91,46 @@ def gdt_config() -> dict[str, Any]:
             "max_age_days": 90,
         },
     }
+
+
+@pytest.fixture
+def write_gdt_registry() -> Callable[..., Path]:
+    """Return a factory that writes a synthetic gen_desk_tools.toml registry file."""
+
+    def _writer(
+        registry_path: Path,
+        *,
+        download_dir: Path,
+        target_project_name: str,
+        target_project_root: Path,
+        archive_dir: Path | None = None,
+        logs_dir: Path | None = None,
+        default_project: str | None = None,
+        use_script_importer_section: bool = True,
+        protected_domains: list[str] | None = None,
+    ) -> Path:
+        lines: list[str] = []
+        if default_project is not None:
+            lines.append(f'default_project = "{default_project}"')
+        if use_script_importer_section:
+            lines.append("[script_importer]")
+            lines.append(f'download_dir = "{download_dir.as_posix()}"')
+        else:
+            lines.append("[workspace]")
+            lines.append(f'download_dir = "{download_dir.as_posix()}"')
+        lines.append(f"[projects.{target_project_name}]")
+        lines.append(f'root = "{target_project_root.as_posix()}"')
+        if archive_dir is not None or logs_dir is not None:
+            lines.append(f"[projects.{target_project_name}.workspace]")
+            if archive_dir is not None:
+                lines.append(f'archive_dir = "{archive_dir.as_posix()}"')
+            if logs_dir is not None:
+                lines.append(f'logs_dir = "{logs_dir.as_posix()}"')
+        if protected_domains is not None:
+            formatted = ", ".join(f'"{item}"' for item in protected_domains)
+            lines.append(f"[projects.{target_project_name}.code_domains]")
+            lines.append(f"protected_domains = [{formatted}]")
+        registry_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return registry_path
+
+    return _writer

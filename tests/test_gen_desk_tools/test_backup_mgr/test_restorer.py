@@ -24,7 +24,7 @@ from gen_desk_tools.backup_mgr.restorer import (
 )
 from gen_desk_tools.core.config import load_gdt_config
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -124,8 +124,8 @@ def test_restore_from_git_success_failure_and_oserror(tmp_path: Path) -> None:
 
 
 # ==========================================================================
-# GROUP 3: Policy Rejections & Batch Restoration
-# Note: Root escape, unprotected domain, Git fallback, and batch aggregation.
+# GROUP 3: Policy Rejections, I/O Errors & Batch Restoration
+# Note: Root escape, unprotected domain, missing/read-only parent, Git, batch.
 # ==========================================================================
 
 
@@ -152,6 +152,57 @@ def test_restore_file_entry_rejections_and_git_fallback(gdt_workspace: Path) -> 
     with patch("gen_desk_tools.backup_mgr.restorer.restore_from_git", return_value=False):
         assert restore_file_entry("src/gda/none.py", gdt_workspace, cfg, logger=logger)[0] is False
         assert restore_file_entry("src/gda/none.py", gdt_workspace, cfg, logger=None)[0] is False
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_restore_file_entry_recreates_missing_parent_directory(gdt_workspace: Path) -> None:
+    """Verify restore_file_entry recreates deleted parent directories before copying."""
+    # Regression (GAP-10): Deleted destination parent directory must be recreated.
+    cfg = load_gdt_config(root_dir=gdt_workspace)
+    arch = gdt_workspace / "archive" / "backups_gen_desk_tools" / "src" / "gen_desk_tools"
+    arch.mkdir(parents=True)
+    (arch / "deep_mod.py.20261119_120000.bk").write_text("restored\n", encoding="utf-8")
+
+    missing_parent = gdt_workspace / "src" / "gen_desk_tools" / "deleted_subpkg"
+    assert not missing_parent.exists()
+
+    ok, msg = restore_file_entry(
+        "src/gen_desk_tools/deleted_subpkg/deep_mod.py",
+        gdt_workspace,
+        cfg,
+        logger=logging.getLogger("test_restorer_gap10"),
+    )
+
+    assert ok is True
+    assert "RESTORED (archive)" in msg
+    assert (missing_parent / "deep_mod.py").read_text(encoding="utf-8") == "restored\n"
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_restore_file_entry_reports_error_on_readonly_destination(gdt_workspace: Path) -> None:
+    """Verify restore_file_entry catches PermissionError/OSError and returns a clean failure."""
+    # Regression (GAP-10): Read-only or locked destination must not raise an unhandled traceback.
+    cfg = load_gdt_config(root_dir=gdt_workspace)
+    arch = gdt_workspace / "archive" / "backups_gen_desk_tools" / "src" / "gen_desk_tools"
+    arch.mkdir(parents=True)
+    (arch / "locked.py.20261119_120000.bk").write_text("payload\n", encoding="utf-8")
+
+    with patch(
+        "gen_desk_tools.backup_mgr.restorer.atomic_copy",
+        side_effect=PermissionError("read-only destination"),
+    ):
+        ok, msg = restore_file_entry(
+            "src/gen_desk_tools/locked.py",
+            gdt_workspace,
+            cfg,
+            logger=logging.getLogger("test_restorer_gap10"),
+        )
+
+    assert ok is False
+    assert "FAILED (I/O error restoring archive backup)" in msg
+    assert "read-only destination" in msg
 
 
 @pytest.mark.integration
