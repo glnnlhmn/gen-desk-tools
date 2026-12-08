@@ -24,7 +24,7 @@ from gen_desk_tools.core.backup import atomic_write_text
 from gen_desk_tools.core.process import run_command
 from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_report_path
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "DEFAULT_MAX_DEPTH",
@@ -69,6 +69,11 @@ def format_radon_section(
     return f"{title}\n{body}" if body else title
 
 
+def _filter_existing_paths(root: Path, candidates: Sequence[str]) -> list[str]:
+    """Return candidate relative paths that exist under root."""
+    return [rel for rel in candidates if (root / rel).exists()]
+
+
 def _resolve_mode_targets(
     mode: str,
     root: Path,
@@ -81,14 +86,13 @@ def _resolve_mode_targets(
         mode_targets if mode_targets is not None else MODE_TARGETS
     )
     if mode == "all":
-        existing = [p for p in ("src", "tests") if (root / p).exists()]
+        existing = _filter_existing_paths(root, ("src", "tests"))
         return (existing or ["."]), "GenDeskRadon_all.txt"
     if mode in active_targets:
         src_rel, test_rel = active_targets[mode]
-        candidates = [src_rel, test_rel] if include_tests else [src_rel]
-        existing = [rel for rel in candidates if (root / rel).exists()]
+        candidates = (src_rel, test_rel) if include_tests else (src_rel,)
         suffix = "_tests" if include_tests else ""
-        return existing, f"GenDeskRadon_{mode}{suffix}.txt"
+        return _filter_existing_paths(root, candidates), f"GenDeskRadon_{mode}{suffix}.txt"
 
     valid = ", ".join(sorted([*active_targets, "all"]))
     raise ValueError(f"Unknown radon report mode: '{mode}'. Expected one of: {valid}.")

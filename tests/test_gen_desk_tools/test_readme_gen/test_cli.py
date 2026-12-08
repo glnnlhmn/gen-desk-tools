@@ -15,7 +15,7 @@ import pytest
 
 from gen_desk_tools.readme_gen import cli
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -47,15 +47,43 @@ def test_build_parser_parses_positional_and_common_flags() -> None:
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Named -t/--target/--scope precedence, exit-code propagation, __main__ shim.
+# Note: Parametrized target/scope precedence, --sync-manifest, and __main__ shim.
 # ==========================================================================
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("argv", "expected_target", "expected_project", "expected_force", "expected_sync"),
+    [
+        (["gda"], "gda", None, False, False),
+        (["positional_pkg", "-t", "cli", "-f"], "cli", None, True, False),
+        (["positional_pkg", "--target", "gdt"], "gdt", None, False, False),
+        (
+            ["positional_pkg", "--scope", "cli", "--project", "gen-desk", "-f"],
+            "cli",
+            "gen-desk",
+            True,
+            False,
+        ),
+        (["--sync-manifest", "--project", "gen-desk-tools"], None, "gen-desk-tools", False, True),
+    ],
+    ids=[
+        "positional_only",
+        "short_target_precedence",
+        "long_target_precedence",
+        "scope_and_project_precedence",
+        "sync_manifest_without_target",
+    ],
+)
 def test_main_dispatches_to_run_and_exits_with_status_code(
     monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+    expected_target: str | None,
+    expected_project: str | None,
+    expected_force: bool,
+    expected_sync: bool,
 ) -> None:
-    """Verify main() prefers -t/--target/--scope over positional target and forwards --project."""
+    """Verify main() resolves target/scope precedence and forwards flags to run()."""
     captured: dict[str, Any] = {}
 
     def _fake_run(**kwargs: Any) -> int:
@@ -65,12 +93,13 @@ def test_main_dispatches_to_run_and_exits_with_status_code(
     monkeypatch.setattr(cli, "run", _fake_run)
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["positional_pkg", "--scope", "cli", "--project", "gen-desk", "-f"])
+        cli.main(argv)
 
     assert exc_info.value.code == 0
-    assert captured["target"] == "cli"
-    assert captured["project"] == "gen-desk"
-    assert captured["force"] is True
+    assert captured["target"] == expected_target
+    assert captured["project"] == expected_project
+    assert captured["force"] is expected_force
+    assert captured["sync_manifest"] is expected_sync
 
 
 @pytest.mark.unit
