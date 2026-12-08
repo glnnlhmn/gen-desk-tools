@@ -3,9 +3,10 @@
 Command-line interface entrypoint for GenDesk Structure (gd-struct).
 
 Operational Role:
-    Registers shared gen_desk_tools.core CLI flags alongside target mode flags
-    (--gd, --gen-desk, --gd-tools, -s/--system, --cli, --src, -a/--all,
-    -g/--git), -t/--tests, -l/--level (default 7), and --reports-dir.
+    Registers shared gen_desk_tools.core CLI flags alongside target scope/mode
+    flags (--scope/-m/--mode, --gd, --gen-desk, --gd-tools, -s/--system, --cli,
+    --src, -a/--all, -g/--git), -t/--tests, -l/--level (default 7), and
+    --reports-dir.
 
 Functions:
     build_parser: Construct the ArgumentParser for gd-struct.
@@ -24,10 +25,10 @@ from typing import Any
 
 from gen_desk_tools.core.cli import add_common_args
 from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
-from gen_desk_tools.core.workspace import resolve_operational_dir
+from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_operational_dir
 from gen_desk_tools.structure.scanner import DEFAULT_MAX_DEPTH, generate_structure_report
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "build_parser",
@@ -46,6 +47,15 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_args(parser)
 
     mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--scope",
+        "-m",
+        "--mode",
+        dest="mode",
+        type=str,
+        choices=sorted([*MODE_TARGETS, "all", "git"]),
+        help="Target subsystem scope/mode (defaults to project default_mode or gda).",
+    )
     mode_group.add_argument(
         "--gd",
         dest="mode",

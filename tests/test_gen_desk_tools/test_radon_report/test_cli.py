@@ -14,7 +14,7 @@ import pytest
 
 from gen_desk_tools.radon_report.cli import build_parser, main, run
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -54,14 +54,14 @@ def test_module_entrypoint_invokes_cli_main(tmp_path: Path) -> None:
 
 
 # ==========================================================================
-# GROUP 2: Argument Parsing & Error Branches
-# Note: Parser options, non-__main__ import branch, and failure paths.
+# GROUP 2: Argument Parsing, Project/Scope Routing & Error Branches
+# Note: Parser options, --project/--scope routing, non-__main__ import, failures.
 # ==========================================================================
 
 
 @pytest.mark.unit
 def test_build_parser_parses_structure_aligned_flags() -> None:
-    """Verify build_parser accepts -m, --include-tests, --reports-dir, -n, and -o."""
+    """Verify build_parser accepts -m/--scope, --project, --include-tests, -n, and -o."""
     args = build_parser().parse_args(
         ["-m", "gda", "--include-tests", "--reports-dir", "out", "-n", "C", "-o", "r.txt"]
     )
@@ -70,6 +70,47 @@ def test_build_parser_parses_structure_aligned_flags() -> None:
     assert args.reports_dir == Path("out")
     assert args.min_grade == "C"
     assert args.output == "r.txt"
+
+    scoped = build_parser().parse_args(["--project", "gen-desk-tools", "--scope", "gd_tools"])
+    assert scoped.project == "gen-desk-tools"
+    assert scoped.mode == "gd_tools"
+
+
+@pytest.mark.integration
+def test_run_resolves_project_and_scope_from_registry(tmp_path: Path) -> None:
+    """Verify run() resolves --project from registry TOML and honors --scope."""
+    proj_root = tmp_path / "gdt_proj"
+    pkg = proj_root / "src" / "gen_desk_tools"
+    pkg.mkdir(parents=True)
+    (pkg / "sample.py").write_text("VALUE = 1\n", encoding="utf-8")
+
+    registry = tmp_path / "gen_desk_tools.toml"
+    registry.write_text(
+        f"""
+default_project = "gen-desk-tools"
+
+[projects.gen-desk-tools]
+root = "{proj_root.as_posix()}"
+default_mode = "gd_tools"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    args = build_parser().parse_args(
+        [
+            "--project",
+            "gen-desk-tools",
+            "--config",
+            str(registry),
+            "--scope",
+            "gd_tools",
+            "-o",
+            "scoped_radon.txt",
+        ]
+    )
+    assert run(args) == 0
+    assert (proj_root / "reports" / "scoped_radon.txt").is_file()
 
 
 @pytest.mark.regression
@@ -95,4 +136,4 @@ def test_run_returns_one_when_config_or_generation_fails(
         side_effect=RuntimeError("boom"),
     ):
         assert run(valid_args) == 1
-        assert "Failed to generate Radon report: boom" in capsys.readouterr().err
+    assert "Failed to generate Radon report: boom" in capsys.readouterr().err

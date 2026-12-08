@@ -4,7 +4,7 @@ Command-line interface entrypoint for GenDesk README Generator (gdrm).
 
 Operational Role:
     Parses CLI arguments using shared gen_desk_tools.core flags alongside
-    README-specific options (-t/--target, -f/--force, --packages-config,
+    README-specific options (-t/--target/--scope, -f/--force, --packages-config,
     --sync-manifest) and dispatches to readme_gen.generator.run().
 
 Functions:
@@ -21,7 +21,7 @@ from pathlib import Path
 from gen_desk_tools.core.cli import add_common_args
 from gen_desk_tools.readme_gen.generator import run
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "build_parser",
@@ -45,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-t",
         "--target",
+        "--scope",
         dest="target_opt",
         type=str,
         default=None,

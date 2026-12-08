@@ -3,7 +3,7 @@
 Command-line interface entrypoint for GenDesk Radon Report (gdradon).
 
 Operational Role:
-    Exposes structure-aligned CLI flags (-m/--mode, -t/--tests/--include-tests,
+    Exposes structure-aligned CLI flags (-m/--mode/--scope, -t/--tests/--include-tests,
     --reports-dir, -n/--min-grade, -o/--output) alongside common GDT flags
     (-v/--verbose, --debug, --config, --root, --project) to generate combined
     CC, MI, and RAW reports.
@@ -26,7 +26,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import resolve_operational_dir
 from gen_desk_tools.radon_report.scanner import MODE_TARGETS, generate_radon_report
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "build_parser",
@@ -45,10 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-m",
         "--mode",
+        "--scope",
+        dest="mode",
         type=str,
         default=None,
         choices=sorted([*MODE_TARGETS, "all"]),
-        help="Target subsystem mode (defaults to project default_mode or gd_tools).",
+        help="Target subsystem scope/mode (defaults to project default_mode or gd_tools).",
     )
     parser.add_argument(
         "-t",
