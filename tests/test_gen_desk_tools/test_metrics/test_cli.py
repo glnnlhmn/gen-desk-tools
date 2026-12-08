@@ -19,7 +19,7 @@ from gen_desk_tools.metrics.cli import build_parser, main, run_pipeline
 from gen_desk_tools.metrics.config import load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.2"
 
 _CLI_LOGGER = "gen_desk_tools.metrics.cli"
 
@@ -74,8 +74,8 @@ def test_cli_main_runs_full_pipeline_with_sheets_and_skip_flags(
     """Verify main() executes all 7 stages with mocked Sheets sync and skip flags."""
     (metrics_workspace / "src" / "gda" / "core").mkdir(parents=True)
     (metrics_workspace / "src" / "gda" / "core" / "mod.py").write_text("x = 1\n", encoding="utf-8")
-    cfg_dir = metrics_workspace / "src" / "gen_desk_tools" / "metrics"
-    cfg_dir.mkdir(parents=True)
+    cfg_dir = metrics_workspace / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
     (cfg_dir / "metrics.toml").write_text(
         '[telemetry]\ndefault_scopes = ["gda"]\nsync_sheets_by_default = true\n'
         '[[batches]]\nid = "GDA-Batch-1"\nscope = "gda"\ntier = "T0"\n'

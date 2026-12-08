@@ -16,7 +16,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "extract_module_metadata",

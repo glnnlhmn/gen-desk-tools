@@ -27,7 +27,7 @@ from gen_desk_tools.core.logging import VERBOSE
 from gen_desk_tools.core.workspace import resolve_report_path
 from gen_desk_tools.metrics.config import MetricsConfig
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.1"
 
 __all__ = ["atomic_write_text", "write_local_json_report"]
 

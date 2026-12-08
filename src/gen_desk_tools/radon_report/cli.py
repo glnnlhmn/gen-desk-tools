@@ -26,7 +26,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import resolve_operational_dir
 from gen_desk_tools.radon_report.scanner import MODE_TARGETS, generate_radon_report
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "build_parser",

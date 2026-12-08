@@ -26,7 +26,7 @@ from gen_desk_tools.menu import (
     run_menu,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.2+build.1"
 
 
 def _make_system_exit(code: Any) -> Callable[[list[str] | None], None]:

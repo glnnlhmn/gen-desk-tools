@@ -36,7 +36,7 @@ from gen_desk_tools.metrics.collectors._pytest_ast import (
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "BUILTIN_PYTEST_MARKERS",

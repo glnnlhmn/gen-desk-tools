@@ -23,7 +23,7 @@ from gen_desk_tools.readme_gen.generator import (
 )
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",

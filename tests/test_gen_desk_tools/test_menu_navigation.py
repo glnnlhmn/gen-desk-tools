@@ -13,7 +13,7 @@ import pytest
 
 from gen_desk_tools.menu import build_parser, run_menu
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.2+build.1"
 
 
 # ==========================================================================

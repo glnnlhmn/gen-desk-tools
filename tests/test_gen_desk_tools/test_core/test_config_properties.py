@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 from gen_desk_tools.core import config as core_config
 from gen_desk_tools.core.config import deep_merge, list_registered_projects
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.2+build.1"
 
 _SCALAR_ST = st.one_of(st.integers(), st.booleans(), st.text(max_size=12))
 _NESTED_DICT_ST = st.recursive(

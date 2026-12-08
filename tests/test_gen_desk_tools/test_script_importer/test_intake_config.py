@@ -14,7 +14,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths

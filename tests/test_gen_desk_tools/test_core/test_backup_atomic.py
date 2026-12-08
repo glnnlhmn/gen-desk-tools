@@ -13,7 +13,7 @@ import pytest
 
 from gen_desk_tools.core.backup import atomic_copy, atomic_write_text
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures

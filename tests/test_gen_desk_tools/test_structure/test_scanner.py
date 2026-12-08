@@ -17,7 +17,7 @@ from gen_desk_tools.structure.scanner import (
     generate_structure_report,
 )
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints

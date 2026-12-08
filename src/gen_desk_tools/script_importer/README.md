@@ -1,11 +1,11 @@
 <!--Path: src/gen_desk_tools/script_importer/README.md-->
-# GenDesk Script Importer (gsi)
+# Package Documentation (src/gen_desk_tools/script_importer)
 
 ## Architectural Role
-Hermetic staging intake pipeline inspecting staged files for routing headers, enforcing Safe Backups on protected domains, relocating files, and optionally cleaning unparseable candidates.
+Hermetic script and asset intake pipeline package (gsi).
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gen_desk_tools/test_script_importer/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -13,13 +13,13 @@ Hermetic staging intake pipeline inspecting staged files for routing headers, en
 
 | Module       | Version         | Canonical Description                                                 |
 | :----------- | :-------------- | :-------------------------------------------------------------------- |
-| `cli.py`     | `1.0.1+build.3` | Command-line interface entrypoint for GenDesk Script Importer (gsi).  |
-| `headers.py` | `1.0.1+build.1` | Multi-format routing header parser for GenDesk Script Importer (gsi). |
-| `intake.py`  | `1.0.1+build.6` | Hermetic file intake orchestrator for GenDesk Script Importer (gsi).  |
+| `cli.py`     | `1.0.2+build.1` | Command-line interface entrypoint for GenDesk Script Importer (gsi).  |
+| `headers.py` | `1.0.2+build.1` | Multi-format routing header parser for GenDesk Script Importer (gsi). |
+| `intake.py`  | `1.0.2+build.1` | Hermetic file intake orchestrator for GenDesk Script Importer (gsi).  |
 
 ## Public Exports & Consumption Contract
 Exports: `build_parser`, `main`, `parse_metadata_header`, `run_intake`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3e09554fabcb03f4 -->
+<!-- gdrm-hash: d1c7cdcd6961a332 -->

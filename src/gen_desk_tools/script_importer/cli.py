@@ -21,7 +21,7 @@ import sys
 from gen_desk_tools.core.cli import add_common_args
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "build_parser",
