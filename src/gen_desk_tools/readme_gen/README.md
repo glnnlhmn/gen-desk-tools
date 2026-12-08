@@ -13,7 +13,7 @@ AST-driven package README.md generator with content hash verification, scope/ali
 
 | Module         | Version         | Canonical Description                                                                              |
 | :------------- | :-------------- | :------------------------------------------------------------------------------------------------- |
-| `cli.py`       | `1.0.1+build.2` | Command-line interface entrypoint for GenDesk README Generator (gdrm).                             |
+| `cli.py`       | `1.0.1+build.3` | Command-line interface entrypoint for GenDesk README Generator (gdrm).                             |
 | `generator.py` | `1.0.1+build.3` | Package README.md rendering, auto-discovery, manifest sync, hash protection, and execution engine. |
 | `parser.py`    | `1.0.1+build.1` | AST-driven metadata extraction for Python source modules.                                          |
 
@@ -22,4 +22,4 @@ Exports: `DEFAULT_PACKAGES_REL_PATH`, `SCOPE_ALIASES`, `build_parser`, `compute_
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: b57b6873b1500e62 -->
+<!-- gdrm-hash: 9c4572c8b88ac83c -->

@@ -4,8 +4,9 @@ Unit, regression, integration, and invariant tests for hygiene_collector.
 
 Operational Role:
     Verifies AST-based module hygiene checks (Path header, PEP 440 version,
-    __all__, future annotations, README.md listing, test parity), __init__
-    and __main__ exemptions, GAP-10 resilience to SyntaxError, OSError, and
+    __all__, future annotations, README.md listing, test parity), __init__,
+    __main__, and private helper exemptions, flattened parent and consolidated
+    package test parity, GAP-10 resilience to SyntaxError, OSError, and
     non-UTF-8 files, 4-tier logging emission, and ModuleHygieneRecord immutability.
 """
 
@@ -26,7 +27,7 @@ from gen_desk_tools.metrics.collectors.hygiene_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 _HYGIENE_LOGGER = "gen_desk_tools.metrics.collectors.hygiene_collector"
 
@@ -155,6 +156,60 @@ def test_collect_hygiene_metrics_matches_suffixed_domain_test_files(
     assert by_path["src/gda/core/enums/archival.py"].hygiene_flags == ()
     assert by_path["src/gda/core/enums/orphan.py"].test_file_exists is False
     assert by_path["src/gda/core/enums/orphan.py"].hygiene_flags == ("MISSING_TEST_FILE",)
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_collect_hygiene_metrics_matches_flattened_parent_consolidated_and_private_helpers(
+    tmp_path: Path,
+) -> None:
+    """Verify flattened parent test dirs, consolidated exporters suite, and _*.py helpers pass."""
+    collectors_dir = tmp_path / "src" / "gen_desk_tools" / "metrics" / "collectors"
+    exporters_dir = tmp_path / "src" / "gen_desk_tools" / "metrics" / "exporters"
+    collectors_dir.mkdir(parents=True)
+    exporters_dir.mkdir(parents=True)
+
+    (collectors_dir / "README.md").write_text(
+        "# Collectors\n- coverage_collector.py\n- _pytest_ast.py\n", encoding="utf-8"
+    )
+    (collectors_dir / "coverage_collector.py").write_text(
+        '"""Path: src/gen_desk_tools/metrics/collectors/coverage_collector.py\n\nCov.\n"""\n'
+        "from __future__ import annotations\n"
+        '__version__ = "1.0.1+build.1"\n',
+        encoding="utf-8",
+    )
+    (collectors_dir / "_pytest_ast.py").write_text(
+        '"""Path: src/gen_desk_tools/metrics/collectors/_pytest_ast.py\n\nAST helper.\n"""\n'
+        "from __future__ import annotations\n"
+        '__version__ = "1.0.1+build.1"\n',
+        encoding="utf-8",
+    )
+    (exporters_dir / "README.md").write_text(
+        "# Exporters\n- detail_builders.py\n", encoding="utf-8"
+    )
+    (exporters_dir / "detail_builders.py").write_text(
+        '"""Path: src/gen_desk_tools/metrics/exporters/detail_builders.py\n\nBuilders.\n"""\n'
+        "from __future__ import annotations\n"
+        '__version__ = "1.0.1+build.1"\n',
+        encoding="utf-8",
+    )
+
+    test_metrics = tmp_path / "tests" / "test_gen_desk_tools" / "test_metrics"
+    test_metrics.mkdir(parents=True)
+    (test_metrics / "test_coverage_collector.py").write_text(
+        "def test_ok(): pass\n", encoding="utf-8"
+    )
+    (test_metrics / "test_exporters.py").write_text("def test_ok(): pass\n", encoding="utf-8")
+
+    batches = (BatchDefinition("GDT", "gd_tools", "Tools", ("src/gen_desk_tools/metrics",), ()),)
+    records = collect_hygiene_metrics(tmp_path, batches, progress=None)
+    by_path = {r.file_path: r for r in records}
+
+    assert (
+        by_path["src/gen_desk_tools/metrics/collectors/coverage_collector.py"].hygiene_flags == ()
+    )
+    assert by_path["src/gen_desk_tools/metrics/collectors/_pytest_ast.py"].hygiene_flags == ()
+    assert by_path["src/gen_desk_tools/metrics/exporters/detail_builders.py"].hygiene_flags == ()
 
 
 # ==========================================================================
@@ -290,7 +345,6 @@ def test_collect_hygiene_metrics_emits_info_verbose_and_debug_log_records(
 # ==========================================================================
 
 
-# TODO: Repair test execute GDA-Batch-4c
 @pytest.mark.integrity
 def test_module_hygiene_record_is_immutable() -> None:
     """Verify ModuleHygieneRecord rejects in-place attribute mutation."""

@@ -28,7 +28,7 @@ from gen_desk_tools.metrics.collectors.pytest_analyzer import PytestSuiteAnalysi
 from gen_desk_tools.metrics.collectors.radon_collector import FileRadonMetrics
 from gen_desk_tools.metrics.collectors.ruff_collector import RuffDiagnostic
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "build_diagnostic_rows",
@@ -129,6 +129,13 @@ def build_raw_and_hotspot_rows(
 
     Sorts CC >= 11 hotspots descending by complexity and MI < A modules
     ascending by maintainability score so worst offenders appear first.
+
+    Args:
+        file_metrics: Per-file Radon telemetry records across all active batches.
+        coverage_map: Mapping from POSIX file path to pytest-cov coverage data.
+
+    Returns:
+        Two-tuple of (raw_telemetry_rows, hotspot_rows) with header rows included.
     """
     raw_rows: list[list[Any]] = [list(_RAW_HEADER)]
     cc_rows: list[list[Any]] = []
@@ -198,6 +205,12 @@ def build_pytest_rows(
 
     Orders fixtures so unused and shadowed definitions surface at the top of
     Conftest_Fixture_Map for immediate audit visibility.
+
+    Args:
+        suite_analysis: Parsed pytest marker and conftest fixture analysis.
+
+    Returns:
+        Two-tuple of (marker_summary_rows, fixture_map_rows) with headers.
     """
     # --- Tab 4: Test_Markers_Summary ---
     marker_rows: list[list[Any]] = [list(_MARKER_HEADER)]
@@ -254,7 +267,15 @@ def build_diagnostic_rows(
     mypy_diagnostics: tuple[MypyDiagnostic, ...],
     ruff_diagnostics: tuple[RuffDiagnostic, ...],
 ) -> tuple[list[list[Any]], list[list[Any]]]:
-    """Build Mypy_Diagnostics and Ruff_Diagnostics tab rows."""
+    """Build Mypy_Diagnostics and Ruff_Diagnostics tab rows.
+
+    Args:
+        mypy_diagnostics: Collected mypy type-check diagnostic records.
+        ruff_diagnostics: Collected Ruff lint diagnostic records.
+
+    Returns:
+        Two-tuple of (mypy_rows, ruff_rows) with header rows included.
+    """
     # --- Tab 6: Mypy_Diagnostics ---
     mypy_rows: list[list[Any]] = [
         ["Batch", "File Path", "Line", "Severity", "Error Code", "Message"]
@@ -294,7 +315,18 @@ def build_hygiene_and_import_rows(
     hygiene_records: tuple[ModuleHygieneRecord, ...],
     import_edges: tuple[ImportEdgeRecord, ...],
 ) -> tuple[list[list[Any]], list[list[Any]]]:
-    """Build Module_Hygiene_Audit and violation-first Import_Dependency_Graph tab rows."""
+    """Build Module_Hygiene_Audit and violation-first Import_Dependency_Graph tab rows.
+
+    Sorts import edges so architectural boundary violations appear at the top
+    of Import_Dependency_Graph before compliant internal and third-party edges.
+
+    Args:
+        hygiene_records: Collected per-file module hygiene audit records.
+        import_edges: Collected directed import dependency graph edges.
+
+    Returns:
+        Two-tuple of (hygiene_rows, import_graph_rows) with header rows included.
+    """
     # --- Tab 8: Module_Hygiene_Audit ---
     hygiene_rows: list[list[Any]] = [list(_HYGIENE_HEADER)]
     for rec in hygiene_records:

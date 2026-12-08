@@ -13,11 +13,12 @@ Telemetry collectors for Radon raw/complexity/maintainability metrics, pytest-co
 
 | Module                  | Version         | Canonical Description                                                                   |
 | :---------------------- | :-------------- | :-------------------------------------------------------------------------------------- |
+| `_pytest_ast.py`        | `1.0.1+build.1` | AST parsing, fixture extraction, and test discovery helpers for pytest_analyzer.        |
 | `coverage_collector.py` | `1.0.1+build.1` | Pytest branch and statement coverage collector for gd_metrics.                          |
 | `hygiene_collector.py`  | `1.0.1+build.1` | AST-based module hygiene collector for header, PEP 440 version, and test parity checks. |
-| `import_collector.py`   | `1.0.1+build.1` | AST-based import dependency graph and architectural boundary violation collector.       |
+| `import_collector.py`   | `1.0.1+build.3` | AST-based import dependency graph and architectural boundary violation collector.       |
 | `mypy_collector.py`     | `1.0.1+build.1` | Subprocess collector for mypy static type-check diagnostics.                            |
-| `pytest_analyzer.py`    | `1.0.1+build.1` | AST-based pytest suite analyzer for conftest mapping, fixture reuse, and markers.       |
+| `pytest_analyzer.py`    | `1.0.1+build.2` | AST-based pytest suite analyzer for conftest mapping, fixture reuse, and markers.       |
 | `radon_collector.py`    | `1.0.1+build.1` | Radon static metrics collector (raw, cyclomatic complexity, maintainability).           |
 | `ruff_collector.py`     | `1.0.1+build.1` | Subprocess collector for Ruff JSON lint diagnostics.                                    |
 
@@ -26,4 +27,4 @@ Exports: `BatchRadonRollup`, `ComplexityHotspot`, `ConftestFixtureRecord`, `Cove
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: aee2d282f31ec893 -->
+<!-- gdrm-hash: ac104aa54c161c9b -->

@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 from gen_desk_tools.backup_mgr.engine import parse_backup_filename
 from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "GRACE_DELTA_SECONDS",
@@ -39,11 +39,12 @@ __all__ = [
     "resolve_original_path",
 ]
 
+# Timestamp tolerance (seconds) before a snapshot is flagged as BACKUP NEWER.
 GRACE_DELTA_SECONDS = 60.0
 
 
 class AuditStatus(StrEnum):
-    """Categorical audit outcome invariant."""
+    """Categorical audit outcome invariant for each audited workspace path."""
 
     BACKUP_NEWER = "BACKUP NEWER"
     NO_BACKUP = "NO BACKUP"
@@ -52,7 +53,7 @@ class AuditStatus(StrEnum):
 
 
 class AuditRecord(NamedTuple):
-    """Encapsulates drift assessment for an audited file."""
+    """Encapsulates drift assessment and display labels for an audited file."""
 
     status: AuditStatus
     original_rel_path: str
@@ -64,7 +65,15 @@ class AuditRecord(NamedTuple):
 
 
 def format_age_from_now(ts: datetime | None, now: datetime | None = None) -> str:
-    """Format elapsed age from current time into readable units."""
+    """Format elapsed age from current time into readable units (m, h, or d).
+
+    Args:
+        ts: Naive UTC timestamp of the snapshot, or None.
+        now: Optional reference UTC timestamp; defaults to current UTC time.
+
+    Returns:
+        Compact age string (e.g., '15m', '3.5h', '2.0d'), or '-' when ts is None.
+    """
     if ts is None:
         return "-"
     current = now or datetime.now(UTC).replace(tzinfo=None)
@@ -81,7 +90,15 @@ def format_age_from_now(ts: datetime | None, now: datetime | None = None) -> str
 
 
 def format_delta_minutes(bk_ts: datetime | None, live_ts: datetime | None) -> str:
-    """Calculate signed delta in minutes between backup and live file timestamps."""
+    """Calculate signed delta in minutes between backup and live file timestamps.
+
+    Args:
+        bk_ts: Snapshot timestamp, or None.
+        live_ts: Live working-tree file mtime, or None.
+
+    Returns:
+        Signed minute delta string (e.g., '+5m', '-12m'), or '-' if either is None.
+    """
     if bk_ts is None or live_ts is None:
         return "-"
     diff_mins = int((bk_ts - live_ts).total_seconds() / 60)
@@ -89,7 +106,18 @@ def format_delta_minutes(bk_ts: datetime | None, live_ts: datetime | None) -> st
 
 
 def resolve_original_path(bk_file: Path, archive_root: Path) -> Path:
-    """Reconstruct canonical relative path of original file from backup file path."""
+    """Reconstruct canonical relative path of original file from backup file path.
+
+    Strips archive bucket prefixes (backups_* and optional YYYYMMDD_HHMMSS
+    subdirectories) and decodes the original filename from the .bk suffix.
+
+    Args:
+        bk_file: Path to a .bk snapshot inside archive_root.
+        archive_root: Root archive directory containing backup buckets.
+
+    Returns:
+        Canonical workspace-relative Path for the original source file.
+    """
     orig_name, _ = parse_backup_filename(bk_file.name)
     try:
         rel_to_archive = bk_file.parent.relative_to(archive_root)
@@ -115,7 +143,15 @@ def resolve_original_path(bk_file: Path, archive_root: Path) -> Path:
 
 
 def _matches_filter(posix_path: str, target_filter: str | None) -> bool:
-    """Return True when target_filter is None or matches posix_path."""
+    """Return True when target_filter is None or matches posix_path.
+
+    Args:
+        posix_path: Workspace-relative POSIX path being evaluated.
+        target_filter: Optional file or directory prefix filter.
+
+    Returns:
+        True if the path is in scope for the audit.
+    """
     if not target_filter:
         return True
     return posix_path == target_filter or posix_path.startswith(f"{target_filter}/")
@@ -125,7 +161,15 @@ def _index_archive_snapshots(
     archive_root: Path,
     target_filter: str | None,
 ) -> dict[str, tuple[Path, datetime]]:
-    """Index newest archive .bk snapshots by canonical relative POSIX path."""
+    """Index newest archive .bk snapshots by canonical relative POSIX path.
+
+    Args:
+        archive_root: Root archive directory to scan recursively.
+        target_filter: Optional relative path prefix filter.
+
+    Returns:
+        Mapping from canonical POSIX path to (newest_bk_path, timestamp).
+    """
     newest_backups: dict[str, tuple[Path, datetime]] = {}
     if not archive_root.is_dir():
         return newest_backups
@@ -151,7 +195,16 @@ def _index_live_files(
     cfg: dict[str, Any],
     target_filter: str | None,
 ) -> dict[str, datetime]:
-    """Index active files on disk across configured protected code domains."""
+    """Index active files on disk across configured protected code domains.
+
+    Args:
+        root: Resolved workspace root directory.
+        cfg: Merged GDT configuration dictionary.
+        target_filter: Optional relative path prefix filter.
+
+    Returns:
+        Mapping from workspace-relative POSIX path to naive UTC mtime.
+    """
     protected = cfg.get("code_domains", {}).get(
         "protected_domains", ["src", "tests", "schemas", "data/setup"]
     )
@@ -178,7 +231,17 @@ def _classify_audit_record(
     bk_entry: tuple[Path, datetime] | None,
     current_time: datetime,
 ) -> AuditRecord:
-    """Classify a single file's live vs. archive timestamps into an AuditRecord."""
+    """Classify a single file's live vs. archive timestamps into an AuditRecord.
+
+    Args:
+        rel_path: Canonical workspace-relative POSIX path.
+        live_ts: Live working-tree mtime, or None if deleted.
+        bk_entry: Newest (snapshot_path, timestamp) pair, or None if unbacked.
+        current_time: Reference UTC timestamp for age formatting.
+
+    Returns:
+        Populated AuditRecord with status, age_str, and delta_str.
+    """
     bk_name = bk_entry[0].name if bk_entry else None
     bk_ts = bk_entry[1] if bk_entry else None
 
@@ -211,7 +274,17 @@ def audit_workspace(
     target_rel_path: str | None = None,
     now: datetime | None = None,
 ) -> dict[AuditStatus, list[AuditRecord]]:
-    """Scan archive and protected domains, partitioning records into 4 status sections."""
+    """Scan archive and protected domains, partitioning records into 4 status sections.
+
+    Args:
+        workspace_root: Workspace root directory path.
+        cfg: Merged GDT configuration dictionary.
+        target_rel_path: Optional file or folder prefix to scope the audit.
+        now: Optional reference UTC timestamp for deterministic age formatting.
+
+    Returns:
+        Dictionary keyed by AuditStatus containing sorted AuditRecord lists.
+    """
     root = Path(workspace_root).resolve()
     archive_root = resolve_operational_dir(root, cfg, "archive_dir", "archive")
     current_time = now or datetime.now(UTC).replace(tzinfo=None)
@@ -236,7 +309,15 @@ def audit_workspace(
 
 
 def format_section_table(status: AuditStatus, records: list[AuditRecord]) -> str:
-    """Format a single audit status section as an aligned ASCII table."""
+    """Format a single audit status section as an aligned ASCII table.
+
+    Args:
+        status: AuditStatus heading for this section.
+        records: AuditRecord entries belonging to the section.
+
+    Returns:
+        Multi-line ASCII table string ready for terminal output.
+    """
     lines = [f"=== {status.value} ({len(records)}) ==="]
     if not records:
         lines.append("  (none)")
@@ -257,6 +338,13 @@ def format_section_table(status: AuditStatus, records: list[AuditRecord]) -> str
 
 
 def format_full_audit_report(partitioned: dict[AuditStatus, list[AuditRecord]]) -> str:
-    """Render all four audit sections into a single consolidated report."""
+    """Render all four audit sections into a single consolidated report.
+
+    Args:
+        partitioned: Audit results keyed by AuditStatus from audit_workspace().
+
+    Returns:
+        Consolidated multi-section report string separated by blank lines.
+    """
     sections = [format_section_table(status, partitioned.get(status, [])) for status in AuditStatus]
     return "\n\n".join(sections)

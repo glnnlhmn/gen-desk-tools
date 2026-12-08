@@ -40,7 +40,7 @@ from gen_desk_tools.readme_gen import cli as readme_cli
 from gen_desk_tools.script_importer import cli as gsi_cli
 from gen_desk_tools.structure import cli as structure_cli
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "MenuSession",
@@ -49,8 +49,10 @@ __all__ = [
     "run_menu",
 ]
 
+# Valid target subsystem modes exposed in CLI choices and interactive prompts.
 VALID_MODES: tuple[str, ...] = tuple(sorted([*MODE_TARGETS, "all"]))
 
+# Maps canonical GDT mode names to gd-struct's dedicated subsystem CLI flags.
 _STRUCT_MODE_FLAGS: dict[str, str] = {
     "gda": "--gd",
     "gen_desk": "--gen-desk",
@@ -64,7 +66,20 @@ _STRUCT_MODE_FLAGS: dict[str, str] = {
 
 @dataclass
 class MenuSession:
-    """Mutable session state inherited by every tool invoked from the menu."""
+    """Mutable session state inherited by every tool invoked from the menu.
+
+    Attributes:
+        root: Resolved workspace root directory for the active session.
+        project: Active kebab-case project key from gen_desk_tools.toml, or None.
+        config_path: Optional explicit TOML configuration file override.
+        mode: Active target subsystem mode (e.g., 'gd_tools', 'gda', 'all').
+        include_tests: Whether report tools include matching test directories.
+        reports_dir: Relative or absolute destination directory for reports.
+        verbose: Whether verbose console output is enabled.
+        debug: Whether debug-level diagnostic logging is enabled.
+        force: Whether force overwrite mode is propagated to supporting tools.
+        prompts: Whether interactive confirmation prompts remain enabled.
+    """
 
     root: Path
     project: str | None = None
@@ -82,6 +97,9 @@ class MenuSession:
 
         Emits --project when an active project is set (avoiding conflicting --root + --project
         combinations in downstream CLIs), falling back to --root otherwise.
+
+        Returns:
+            List of CLI argument tokens ready to prepend to any GDT subcommand.
         """
         argv: list[str] = (
             ["--project", self.project] if self.project else ["--root", str(self.root)]
@@ -97,7 +115,11 @@ class MenuSession:
         return argv
 
     def status_banner(self) -> str:
-        """Return a single-line summary of active session configuration."""
+        """Return a single-line summary of active session configuration.
+
+        Returns:
+            Pipe-delimited status banner displayed in every menu header.
+        """
         proj_prefix = f"Project: {self.project} | " if self.project else ""
         tests_str = "ON" if self.include_tests else "OFF"
         dbg_str = "ON" if self.debug else "OFF"
@@ -109,7 +131,14 @@ class MenuSession:
 
 
 def _safe_input(prompt: str) -> str | None:
-    """Read a line from stdin, returning None cleanly on EOF or Ctrl+C."""
+    """Read a line from stdin, returning None cleanly on EOF or Ctrl+C.
+
+    Args:
+        prompt: Prompt text displayed to the operator.
+
+    Returns:
+        Stripped user input string, or None when stdin closes or is interrupted.
+    """
     try:
         return input(prompt).strip()
     except (EOFError, KeyboardInterrupt):
@@ -123,7 +152,20 @@ def _dispatch_cli(
     argv: list[str],
     logger: logging.Logger,
 ) -> int:
-    """Invoke a GDT tool CLI main(argv) in-process, catching all errors cleanly."""
+    """Invoke a GDT tool CLI main(argv) in-process, catching all errors cleanly.
+
+    Normalizes integer returns, SystemExit codes, and unexpected exceptions so
+    a failing subcommand never crashes the interactive menu loop.
+
+    Args:
+        tool_name: Human-readable CLI command name for diagnostics.
+        main_fn: Target tool's main(argv) callable.
+        argv: Pre-built argument list forwarded to main_fn.
+        logger: Active gd-menu logger for debug and exception traces.
+
+    Returns:
+        Normalized POSIX exit code (0 on success, non-zero on failure).
+    """
     logger.debug("Dispatching %s with argv=%s", tool_name, argv)
     try:
         result = main_fn(argv)
@@ -145,7 +187,15 @@ def _dispatch_cli(
 
 
 def _run_coverage_gaps_prompted(session: MenuSession, logger: logging.Logger) -> None:
-    """Prompt for file path, start line, and line count (default 20), then run gd-gaps."""
+    """Prompt for file path, start line, and line count (default 20), then run gd-gaps.
+
+    Validates that the target file exists relative to session.root (or as an
+    absolute path) before invoking gd-gaps.
+
+    Args:
+        session: Active MenuSession supplying root, reports_dir, and common flags.
+        logger: Active gd-menu logger.
+    """
     file_path = _safe_input("Target file path (blank to cancel): ")
     if not file_path:
         print("Cancelled.")
@@ -172,7 +222,15 @@ def _run_coverage_gaps_prompted(session: MenuSession, logger: logging.Logger) ->
 
 
 def _menu_quality(session: MenuSession, logger: logging.Logger) -> None:
-    """Layer 2A: Code Quality & Reports submenu (6 options)."""
+    """Layer 2A: Code Quality & Reports submenu (6 options).
+
+    Dispatches gdradon, gd-struct, gd-gaps, and gd-metrics using the active
+    session's project/root, mode, include_tests, and reports_dir settings.
+
+    Args:
+        session: Active MenuSession.
+        logger: Active gd-menu logger.
+    """
     while True:
         print(f"\n--- Code Quality & Reports ({session.status_banner()}) ---")
         print("  1. Run Combined Radon Report (gdradon)")
@@ -184,6 +242,7 @@ def _menu_quality(session: MenuSession, logger: logging.Logger) -> None:
         choice = _safe_input("Select [0-5]: ")
         if choice in (None, "0"):
             return
+        # Dispatch Radon, Structure, Coverage Gaps, or full Metrics pipeline.
         if choice in ("1", "2"):
             argv = [
                 *session.common_argv(),
@@ -212,7 +271,15 @@ def _menu_quality(session: MenuSession, logger: logging.Logger) -> None:
 
 
 def _menu_intake_docs(session: MenuSession, logger: logging.Logger) -> None:
-    """Layer 2B: File Intake & Documentation submenu (5 options)."""
+    """Layer 2B: File Intake & Documentation submenu (5 options).
+
+    Dispatches gsi (normal and --clean) and gdrm (standard and -f force mode)
+    with automatic 'gd_tools' -> 'gdt' target alias translation.
+
+    Args:
+        session: Active MenuSession.
+        logger: Active gd-menu logger.
+    """
     while True:
         print(f"\n--- File Intake & Docs ({session.status_banner()}) ---")
         print("  1. Run Script Importer (gsi)")
@@ -239,7 +306,15 @@ def _menu_intake_docs(session: MenuSession, logger: logging.Logger) -> None:
 
 
 def _menu_backup(session: MenuSession, logger: logging.Logger) -> None:
-    """Layer 2C: Backup Manager submenu (6 options)."""
+    """Layer 2C: Backup Manager submenu (6 options).
+
+    Dispatches gdb status audit (-s), auto-backup (-a), single target backup,
+    retention pruning (-p), and single-file restore (-r).
+
+    Args:
+        session: Active MenuSession.
+        logger: Active gd-menu logger.
+    """
     while True:
         print(f"\n--- Backup Manager (gdb) ({session.status_banner()}) ---")
         print("  1. Backup Status Audit (gdb -s)")
@@ -282,7 +357,20 @@ def _switch_session_project(
     cfg: dict[str, Any],
     logger: logging.Logger,
 ) -> tuple[dict[str, Any], logging.Logger]:
-    """Prompt for a registered project name and reload root, config, mode, and logger."""
+    """Prompt for a registered project name and reload root, config, mode, and logger.
+
+    Preserves existing session state untouched if the operator cancels or enters
+    an unregistered project name.
+
+    Args:
+        session: Active MenuSession updated in-place on success.
+        cfg: Current merged GDT configuration dictionary.
+        logger: Current gd-menu logger instance.
+
+    Returns:
+        Updated (cfg, logger) tuple for the newly active project, or the
+        original pair on cancellation or error.
+    """
     current = session.project or "(none)"
     new_proj = _safe_input(f"Enter project name (e.g. gen-desk, gen-desk-tools) [{current}]: ")
     if not new_proj:
@@ -315,7 +403,11 @@ def _switch_session_project(
 
 
 def _prompt_mode_update(session: MenuSession) -> None:
-    """Prompt the operator to update the active subsystem mode."""
+    """Prompt the operator to update the active subsystem mode.
+
+    Args:
+        session: Active MenuSession whose mode attribute is updated if valid.
+    """
     print(f"Available modes: {', '.join(VALID_MODES)}")
     new_mode = _safe_input(f"Enter mode [{session.mode}]: ")
     if new_mode and new_mode in VALID_MODES:
@@ -329,7 +421,19 @@ def _menu_configure(
     cfg: dict[str, Any],
     logger: logging.Logger,
 ) -> tuple[dict[str, Any], logging.Logger]:
-    """Layer 2D: Configure Session Options submenu (8 options)."""
+    """Layer 2D: Configure Session Options submenu (8 options).
+
+    Allows live toggling of mode, include_tests, reports_dir, verbose, debug,
+    force mode, and active target project without restarting gd-menu.
+
+    Args:
+        session: Active MenuSession mutated in-place.
+        cfg: Current merged GDT configuration dictionary.
+        logger: Current gd-menu logger instance.
+
+    Returns:
+        Updated (cfg, logger) tuple reflecting any logging or project changes.
+    """
     while True:
         proj_label = session.project or "(custom root)"
         print("\n--- Configure Session Options ---")
@@ -371,7 +475,11 @@ def _menu_configure(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Construct and return the ArgumentParser for gd-menu."""
+    """Construct and return the ArgumentParser for gd-menu.
+
+    Returns:
+        Configured ArgumentParser with shared GDT flags, -m/--mode, and --reports-dir.
+    """
     parser = argparse.ArgumentParser(
         prog="gd-menu",
         description="GenDesk Tools Interactive Menu (gd-menu)",
@@ -395,7 +503,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def run_menu(args: argparse.Namespace) -> int:
-    """Initialize session state, configure logging, and run the layered menu loop."""
+    """Initialize session state, configure logging, and run the layered menu loop.
+
+    Args:
+        args: Parsed CLI arguments from build_parser().
+
+    Returns:
+        POSIX exit code (0 on normal exit, 1 if initial configuration fails).
+    """
+    # --- Initialize Project Root, Config & Session State ---
     try:
         root = resolve_project_root(
             root_dir=args.root,
@@ -425,6 +541,7 @@ def run_menu(args: argparse.Namespace) -> int:
     )
     logger = setup_tool_logger("gd-menu", root, cfg, verbose=session.verbose, debug=session.debug)
 
+    # --- Layer 1 Main Menu Loop ---
     while True:
         print(f"\n=== GenDesk Tools ({session.status_banner()}) ===")
         print("  1. Code Quality & Reports")
@@ -454,7 +571,11 @@ def run_menu(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse CLI arguments, launch the interactive menu, and exit cleanly."""
+    """Parse CLI arguments, launch the interactive menu, and exit cleanly.
+
+    Args:
+        argv: Optional argument list; defaults to sys.argv[1:] when None.
+    """
     parser = build_parser()
     args = parser.parse_args(argv)
     sys.exit(run_menu(args))

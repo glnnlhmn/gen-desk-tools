@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 __all__ = [
     "ImportEdgeRecord",
@@ -50,6 +50,7 @@ _LAYER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("system", "system"),
     ("gen_desk_tools.core", "gen_desk_tools.core"),
     ("gen_desk_tools.menu", "gen_desk_tools.menu"),
+    ("gen_desk_tools.__main__", "gen_desk_tools.menu"),
     ("gen_desk_tools", "gen_desk_tools.tools"),
     ("gen_desk", "gen_desk"),
 )

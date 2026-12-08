@@ -15,7 +15,7 @@ Shared internal primitives for GenDesk Tools providing workspace root resolution
 | :------------- | :-------------- | :------------------------------------------------------------------------------------ |
 | `backup.py`    | `1.0.1+build.2` | Atomic file writes, protected-domain checks, and Safe Backup routing primitives.      |
 | `cli.py`       | `1.0.1+build.2` | Shared CLI argument registration and interactive confirmation helpers for GDT.        |
-| `config.py`    | `1.0.1+build.2` | Layered TOML configuration and multi-project registry loader for GenDesk Tools (GDT). |
+| `config.py`    | `1.0.1+build.3` | Layered TOML configuration and multi-project registry loader for GenDesk Tools (GDT). |
 | `logging.py`   | `1.0.1+build.2` | Standardized 4-tier dual-handler UTF-8 logging setup for GenDesk Tools (GDT).         |
 | `process.py`   | `1.0.1+build.1` | Standardized subprocess execution wrapper for GenDesk Tools.                          |
 | `workspace.py` | `1.0.1+build.2` | Workspace root discovery, POSIX path normalization, file discovery, and path routing. |
@@ -25,4 +25,4 @@ Exports: `CommandResult`, `DEFAULT_GDT_CONFIG`, `MANDATORY_EXCLUSIONS`, `MODE_TA
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 758690535b48944c -->
+<!-- gdrm-hash: f70bb71c4621acd5 -->

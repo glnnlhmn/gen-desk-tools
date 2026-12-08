@@ -20,7 +20,7 @@ from gen_desk_tools.metrics.collectors.import_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.1+build.3"
 
 _IMPORT_LOGGER = "gen_desk_tools.metrics.collectors.import_collector"
 
@@ -132,6 +132,10 @@ def test_collect_import_graph_enforces_gen_desk_tools_internal_layers(
         "from gen_desk_tools.core import cli\nfrom gen_desk_tools.metrics import cli as mcli\n",
         encoding="utf-8",
     )
+    (gdt / "__main__.py").write_text(
+        "from gen_desk_tools.menu import main\n",
+        encoding="utf-8",
+    )
     batches = (BatchDefinition("GDT", "gd_tools", "Tools", ("src/gen_desk_tools",), ()),)
 
     edges = collect_import_graph(metrics_workspace, batches, progress=None)
@@ -153,6 +157,10 @@ def test_collect_import_graph_enforces_gen_desk_tools_internal_layers(
     assert menu_to_core.source_layer == "gen_desk_tools.menu"
     assert menu_to_core.boundary_violation is False
     assert menu_to_tools.boundary_violation is False
+
+    main_to_menu = by_pair[("gen_desk_tools.__main__", "gen_desk_tools.menu")]
+    assert main_to_menu.source_layer == "gen_desk_tools.menu"
+    assert main_to_menu.boundary_violation is False
 
 
 # ==========================================================================
