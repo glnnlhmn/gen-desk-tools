@@ -7,7 +7,7 @@ Operational Role:
     per screen) allowing operators to configure session options once (active
     project, target mode, include tests, reports directory, verbose/debug
     logging, force mode) and invoke any GenDesk Tools utility in-process with
-    consistent multi-project routing, logging, and debug flag propagation.
+    consistent multi-project routing, --scope alignment, and logging.
 
 Classes:
     MenuSession: Mutable session state shared across all menu actions.
@@ -40,7 +40,7 @@ from gen_desk_tools.readme_gen import cli as readme_cli
 from gen_desk_tools.script_importer import cli as gsi_cli
 from gen_desk_tools.structure import cli as structure_cli
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.1+build.4"
 
 __all__ = [
     "MenuSession",
@@ -49,19 +49,18 @@ __all__ = [
     "run_menu",
 ]
 
-# Valid target subsystem modes exposed in CLI choices and interactive prompts.
+# Valid target subsystem scopes/modes exposed in CLI choices and prompts.
 VALID_MODES: tuple[str, ...] = tuple(sorted([*MODE_TARGETS, "all"]))
 
-# Maps canonical GDT mode names to gd-struct's dedicated subsystem CLI flags.
-_STRUCT_MODE_FLAGS: dict[str, str] = {
-    "gda": "--gd",
-    "gen_desk": "--gen-desk",
-    "gd_tools": "--gd-tools",
-    "system": "--system",
-    "cli": "--cli",
-    "src": "--src",
-    "all": "--all",
+# Single-flag Backup Manager actions dispatched directly without prompting.
+_BACKUP_STATIC_FLAGS: dict[str, str] = {
+    "1": "-s",
+    "2": "-a",
+    "4": "-p",
 }
+
+
+# --- Session Model ---
 
 
 @dataclass
@@ -72,7 +71,7 @@ class MenuSession:
         root: Resolved workspace root directory for the active session.
         project: Active kebab-case project key from gen_desk_tools.toml, or None.
         config_path: Optional explicit TOML configuration file override.
-        mode: Active target subsystem mode (e.g., 'gd_tools', 'gda', 'all').
+        mode: Active target subsystem scope/mode (e.g., 'gd_tools', 'gda', 'all').
         include_tests: Whether report tools include matching test directories.
         reports_dir: Relative or absolute destination directory for reports.
         verbose: Whether verbose console output is enabled.
@@ -95,11 +94,9 @@ class MenuSession:
     def common_argv(self) -> list[str]:
         """Build common CLI flags propagating project/root, config, verbose, debug, and prompts.
 
-        Emits --project when an active project is set (avoiding conflicting --root + --project
-        combinations in downstream CLIs), falling back to --root otherwise.
-
-        Returns:
-            List of CLI argument tokens ready to prepend to any GDT subcommand.
+        Emits --project when an active project is set (avoiding conflicting
+        --root + --project combinations in downstream CLIs), falling back to
+        --root otherwise.
         """
         argv: list[str] = (
             ["--project", self.project] if self.project else ["--root", str(self.root)]
@@ -115,30 +112,41 @@ class MenuSession:
         return argv
 
     def status_banner(self) -> str:
-        """Return a single-line summary of active session configuration.
-
-        Returns:
-            Pipe-delimited status banner displayed in every menu header.
-        """
+        """Return a single-line pipe-delimited summary of active session settings."""
         proj_prefix = f"Project: {self.project} | " if self.project else ""
-        tests_str = "ON" if self.include_tests else "OFF"
-        dbg_str = "ON" if self.debug else "OFF"
-        verb_str = "ON" if self.verbose else "OFF"
         return (
-            f"{proj_prefix}Mode: {self.mode} | Tests: {tests_str} | Reports: {self.reports_dir} "
-            f"| Verbose: {verb_str} | Debug: {dbg_str}"
+            f"{proj_prefix}Mode: {self.mode} | Tests: {_on_off(self.include_tests)} "
+            f"| Reports: {self.reports_dir} | Verbose: {_on_off(self.verbose)} "
+            f"| Debug: {_on_off(self.debug)}"
         )
 
 
+# --- Low-Level Input, Logging & Dispatch Helpers ---
+
+
+def _on_off(flag: bool) -> str:
+    """Format a boolean toggle as 'ON' or 'OFF' for menu display."""
+    return "ON" if flag else "OFF"
+
+
+def _is_strict_int(value: Any) -> bool:
+    """Return True only for plain integers, excluding bool subclasses."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _rebuild_logger(session: MenuSession, cfg: dict[str, Any]) -> logging.Logger:
+    """Reconfigure the gd-menu logger using current session verbosity and debug flags."""
+    return setup_tool_logger(
+        "gd-menu",
+        session.root,
+        cfg,
+        verbose=session.verbose,
+        debug=session.debug,
+    )
+
+
 def _safe_input(prompt: str) -> str | None:
-    """Read a line from stdin, returning None cleanly on EOF or Ctrl+C.
-
-    Args:
-        prompt: Prompt text displayed to the operator.
-
-    Returns:
-        Stripped user input string, or None when stdin closes or is interrupted.
-    """
+    """Read a stripped line from stdin, returning None cleanly on EOF or Ctrl+C."""
     try:
         return input(prompt).strip()
     except (EOFError, KeyboardInterrupt):
@@ -152,31 +160,22 @@ def _dispatch_cli(
     argv: list[str],
     logger: logging.Logger,
 ) -> int:
-    """Invoke a GDT tool CLI main(argv) in-process, catching all errors cleanly.
+    """Invoke a GDT tool CLI main(argv) in-process, normalizing all exit paths.
 
-    Normalizes integer returns, SystemExit codes, and unexpected exceptions so
-    a failing subcommand never crashes the interactive menu loop.
-
-    Args:
-        tool_name: Human-readable CLI command name for diagnostics.
-        main_fn: Target tool's main(argv) callable.
-        argv: Pre-built argument list forwarded to main_fn.
-        logger: Active gd-menu logger for debug and exception traces.
-
-    Returns:
-        Normalized POSIX exit code (0 on success, non-zero on failure).
+    Guards against bool-as-int return values and catches SystemExit and
+    unexpected exceptions so subcommand failures never crash the menu loop.
     """
     logger.debug("Dispatching %s with argv=%s", tool_name, argv)
     try:
         result = main_fn(argv)
-        code = int(result) if isinstance(result, int) else 0
+        code = int(result) if _is_strict_int(result) else 0
         if code != 0:
             print(f"[ERROR] {tool_name} exited with status {code}.")
         return code
     except SystemExit as exc:
         if exc.code is None:
             return 0
-        code = int(exc.code) if isinstance(exc.code, int) else 1
+        code = int(exc.code) if _is_strict_int(exc.code) else 1
         if code != 0:
             print(f"[ERROR] {tool_name} exited with status {code}.")
         return code
@@ -186,16 +185,76 @@ def _dispatch_cli(
         return 1
 
 
+def _prompt_target_path(
+    prompt: str,
+    session: MenuSession,
+    *,
+    require_exists: bool = False,
+) -> str | None:
+    """Prompt for a target file or folder path, optionally verifying it exists."""
+    target = _safe_input(prompt)
+    if not target:
+        print("Cancelled.")
+        return None
+    if require_exists:
+        candidate = Path(target)
+        resolved = candidate if candidate.is_absolute() else (session.root / candidate)
+        if not resolved.exists():
+            print(f"[ERROR] Target path not found: {target}")
+            return None
+    return target
+
+
+# --- Layer 2A: Code Quality & Reports Submenu ---
+
+
+def _run_radon_action(
+    session: MenuSession,
+    logger: logging.Logger,
+    *,
+    hotspots_only: bool,
+) -> None:
+    """Dispatch gdradon with standardized --scope, reports directory, and optional filters."""
+    argv = [
+        *session.common_argv(),
+        "--scope",
+        session.mode,
+        "--reports-dir",
+        str(session.reports_dir),
+    ]
+    if session.include_tests:
+        argv.append("-t")
+    if hotspots_only:
+        argv.extend(["-n", "C"])
+    _dispatch_cli("gdradon", radon_cli.main, argv, logger)
+
+
+def _handle_radon_full(session: MenuSession, logger: logging.Logger) -> None:
+    """Run the combined Radon CC/MI/RAW report."""
+    _run_radon_action(session, logger, hotspots_only=False)
+
+
+def _handle_radon_hotspots(session: MenuSession, logger: logging.Logger) -> None:
+    """Run the Radon report filtered to Grade C+ hotspots."""
+    _run_radon_action(session, logger, hotspots_only=True)
+
+
+def _handle_structure_report(session: MenuSession, logger: logging.Logger) -> None:
+    """Dispatch gd-struct using standardized --scope and reports directory flags."""
+    argv = [
+        *session.common_argv(),
+        "--scope",
+        session.mode,
+        "--reports-dir",
+        str(session.reports_dir),
+    ]
+    if session.include_tests:
+        argv.append("-t")
+    _dispatch_cli("gd-struct", structure_cli.main, argv, logger)
+
+
 def _run_coverage_gaps_prompted(session: MenuSession, logger: logging.Logger) -> None:
-    """Prompt for file path, start line, and line count (default 20), then run gd-gaps.
-
-    Validates that the target file exists relative to session.root (or as an
-    absolute path) before invoking gd-gaps.
-
-    Args:
-        session: Active MenuSession supplying root, reports_dir, and common flags.
-        logger: Active gd-menu logger.
-    """
+    """Prompt for file path, start line, and line count (default 20), then run gd-gaps."""
     file_path = _safe_input("Target file path (blank to cancel): ")
     if not file_path:
         print("Cancelled.")
@@ -210,7 +269,6 @@ def _run_coverage_gaps_prompted(session: MenuSession, logger: logging.Logger) ->
     start = prompt_int_default("Start line", 1, minimum=1)
     count = prompt_int_default("Number of lines", 20, minimum=1)
     gap_spec = f"{start}-{start + count - 1}"
-
     argv = [
         *session.common_argv(),
         file_path,
@@ -221,16 +279,22 @@ def _run_coverage_gaps_prompted(session: MenuSession, logger: logging.Logger) ->
     _dispatch_cli("gd-gaps", gaps_cli.main, argv, logger)
 
 
+def _handle_metrics_pipeline(session: MenuSession, logger: logging.Logger) -> None:
+    """Dispatch the full gd-metrics telemetry pipeline."""
+    _dispatch_cli("gd-metrics", metrics_cli.main, [*session.common_argv()], logger)
+
+
+_QUALITY_HANDLERS: dict[str, Callable[[MenuSession, logging.Logger], None]] = {
+    "1": _handle_radon_full,
+    "2": _handle_radon_hotspots,
+    "3": _handle_structure_report,
+    "4": _run_coverage_gaps_prompted,
+    "5": _handle_metrics_pipeline,
+}
+
+
 def _menu_quality(session: MenuSession, logger: logging.Logger) -> None:
-    """Layer 2A: Code Quality & Reports submenu (6 options).
-
-    Dispatches gdradon, gd-struct, gd-gaps, and gd-metrics using the active
-    session's project/root, mode, include_tests, and reports_dir settings.
-
-    Args:
-        session: Active MenuSession.
-        logger: Active gd-menu logger.
-    """
+    """Layer 2A: Code Quality & Reports submenu (6 options)."""
     while True:
         print(f"\n--- Code Quality & Reports ({session.status_banner()}) ---")
         print("  1. Run Combined Radon Report (gdradon)")
@@ -242,44 +306,32 @@ def _menu_quality(session: MenuSession, logger: logging.Logger) -> None:
         choice = _safe_input("Select [0-5]: ")
         if choice in (None, "0"):
             return
-        # Dispatch Radon, Structure, Coverage Gaps, or full Metrics pipeline.
-        if choice in ("1", "2"):
-            argv = [
-                *session.common_argv(),
-                "-m",
-                session.mode,
-                "--reports-dir",
-                str(session.reports_dir),
-            ]
-            if session.include_tests:
-                argv.append("-t")
-            if choice == "2":
-                argv.extend(["-n", "C"])
-            _dispatch_cli("gdradon", radon_cli.main, argv, logger)
-        elif choice == "3":
-            flag = _STRUCT_MODE_FLAGS.get(session.mode, "--gd-tools")
-            argv = [*session.common_argv(), flag, "--reports-dir", str(session.reports_dir)]
-            if session.include_tests:
-                argv.append("-t")
-            _dispatch_cli("gd-struct", structure_cli.main, argv, logger)
-        elif choice == "4":
-            _run_coverage_gaps_prompted(session, logger)
-        elif choice == "5":
-            _dispatch_cli("gd-metrics", metrics_cli.main, [*session.common_argv()], logger)
-        else:
+        handler = _QUALITY_HANDLERS.get(choice)
+        if handler is None:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-5.")
+            continue
+        handler(session, logger)
+
+
+# --- Layer 2B: File Intake & Documentation Submenu ---
+
+
+def _run_gdrm_action(
+    session: MenuSession,
+    logger: logging.Logger,
+    *,
+    force_override: bool,
+) -> None:
+    """Dispatch gdrm using --scope with automatic 'gd_tools' -> 'gdt' alias mapping."""
+    target_alias = "gdt" if session.mode == "gd_tools" else session.mode
+    argv = [*session.common_argv(), "--scope", target_alias]
+    if force_override or session.force:
+        argv.append("-f")
+    _dispatch_cli("gdrm", readme_cli.main, argv, logger)
 
 
 def _menu_intake_docs(session: MenuSession, logger: logging.Logger) -> None:
-    """Layer 2B: File Intake & Documentation submenu (5 options).
-
-    Dispatches gsi (normal and --clean) and gdrm (standard and -f force mode)
-    with automatic 'gd_tools' -> 'gdt' target alias translation.
-
-    Args:
-        session: Active MenuSession.
-        logger: Active gd-menu logger.
-    """
+    """Layer 2B: File Intake & Documentation submenu (5 options)."""
     while True:
         print(f"\n--- File Intake & Docs ({session.status_banner()}) ---")
         print("  1. Run Script Importer (gsi)")
@@ -296,25 +348,38 @@ def _menu_intake_docs(session: MenuSession, logger: logging.Logger) -> None:
                 argv.append("--clean")
             _dispatch_cli("gsi", gsi_cli.main, argv, logger)
         elif choice in ("3", "4"):
-            target_alias = "gdt" if session.mode == "gd_tools" else session.mode
-            argv = [*session.common_argv(), "-t", target_alias]
-            if choice == "4" or session.force:
-                argv.append("-f")
-            _dispatch_cli("gdrm", readme_cli.main, argv, logger)
+            _run_gdrm_action(session, logger, force_override=(choice == "4"))
         else:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-4.")
 
 
+# --- Layer 2C: Backup Manager Submenu ---
+
+
+def _run_backup_target_prompted(session: MenuSession, logger: logging.Logger) -> None:
+    """Prompt for an existing file or folder and dispatch gdb target backup."""
+    target = _prompt_target_path(
+        "File or folder to back up (blank to cancel): ",
+        session,
+        require_exists=True,
+    )
+    if target is not None:
+        _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), target], logger)
+
+
+def _run_backup_restore_prompted(session: MenuSession, logger: logging.Logger) -> None:
+    """Prompt for a relative path and dispatch gdb single-file restore (-r)."""
+    target = _prompt_target_path(
+        "Relative path to restore (blank to cancel): ",
+        session,
+        require_exists=False,
+    )
+    if target is not None:
+        _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), "-r", target], logger)
+
+
 def _menu_backup(session: MenuSession, logger: logging.Logger) -> None:
-    """Layer 2C: Backup Manager submenu (6 options).
-
-    Dispatches gdb status audit (-s), auto-backup (-a), single target backup,
-    retention pruning (-p), and single-file restore (-r).
-
-    Args:
-        session: Active MenuSession.
-        logger: Active gd-menu logger.
-    """
+    """Layer 2C: Backup Manager submenu (6 options)."""
     while True:
         print(f"\n--- Backup Manager (gdb) ({session.status_banner()}) ---")
         print("  1. Backup Status Audit (gdb -s)")
@@ -326,30 +391,22 @@ def _menu_backup(session: MenuSession, logger: logging.Logger) -> None:
         choice = _safe_input("Select [0-5]: ")
         if choice in (None, "0"):
             return
-        if choice == "1":
-            _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), "-s"], logger)
-        elif choice == "2":
-            _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), "-a"], logger)
+        if choice in _BACKUP_STATIC_FLAGS:
+            _dispatch_cli(
+                "gdb",
+                backup_cli.main,
+                [*session.common_argv(), _BACKUP_STATIC_FLAGS[choice]],
+                logger,
+            )
         elif choice == "3":
-            target = _safe_input("File or folder to back up (blank to cancel): ")
-            if not target:
-                print("Cancelled.")
-                continue
-            resolved = Path(target) if Path(target).is_absolute() else (session.root / target)
-            if not resolved.exists():
-                print(f"[ERROR] Target path not found: {target}")
-                continue
-            _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), target], logger)
-        elif choice == "4":
-            _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), "-p"], logger)
+            _run_backup_target_prompted(session, logger)
         elif choice == "5":
-            target = _safe_input("Relative path to restore (blank to cancel): ")
-            if not target:
-                print("Cancelled.")
-                continue
-            _dispatch_cli("gdb", backup_cli.main, [*session.common_argv(), "-r", target], logger)
+            _run_backup_restore_prompted(session, logger)
         else:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-5.")
+
+
+# --- Layer 2D: Session Configuration Submenu ---
 
 
 def _switch_session_project(
@@ -357,20 +414,7 @@ def _switch_session_project(
     cfg: dict[str, Any],
     logger: logging.Logger,
 ) -> tuple[dict[str, Any], logging.Logger]:
-    """Prompt for a registered project name and reload root, config, mode, and logger.
-
-    Preserves existing session state untouched if the operator cancels or enters
-    an unregistered project name.
-
-    Args:
-        session: Active MenuSession updated in-place on success.
-        cfg: Current merged GDT configuration dictionary.
-        logger: Current gd-menu logger instance.
-
-    Returns:
-        Updated (cfg, logger) tuple for the newly active project, or the
-        original pair on cancellation or error.
-    """
+    """Prompt for a registered project name and reload root, config, mode, and logger."""
     current = session.project or "(none)"
     new_proj = _safe_input(f"Enter project name (e.g. gen-desk, gen-desk-tools) [{current}]: ")
     if not new_proj:
@@ -395,19 +439,13 @@ def _switch_session_project(
     session.root = new_root
     session.mode = str(new_cfg.get("default_mode", session.mode))
     session.reports_dir = Path(str(new_cfg.get("workspace", {}).get("reports_dir", "reports")))
-    new_logger = setup_tool_logger(
-        "gd-menu", session.root, new_cfg, verbose=session.verbose, debug=session.debug
-    )
+    new_logger = _rebuild_logger(session, new_cfg)
     print(f"Switched project to '{new_proj}' ({session.root}).")
     return new_cfg, new_logger
 
 
 def _prompt_mode_update(session: MenuSession) -> None:
-    """Prompt the operator to update the active subsystem mode.
-
-    Args:
-        session: Active MenuSession whose mode attribute is updated if valid.
-    """
+    """Prompt the operator to update the active subsystem scope/mode."""
     print(f"Available modes: {', '.join(VALID_MODES)}")
     new_mode = _safe_input(f"Enter mode [{session.mode}]: ")
     if new_mode and new_mode in VALID_MODES:
@@ -416,69 +454,187 @@ def _prompt_mode_update(session: MenuSession) -> None:
         print(f"[ERROR] Invalid mode: '{new_mode}'.")
 
 
+def _handle_config_mode(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Option 1: Update target subsystem mode."""
+    _prompt_mode_update(session)
+    return cfg, logger
+
+
+def _handle_config_toggle_tests(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Option 2: Toggle include_tests flag."""
+    session.include_tests = not session.include_tests
+    return cfg, logger
+
+
+def _handle_config_reports_dir(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Option 3: Prompt for a new reports output directory."""
+    new_dir = _safe_input(f"Reports directory [{session.reports_dir}]: ")
+    if new_dir:
+        session.reports_dir = Path(new_dir)
+    return cfg, logger
+
+
+def _handle_config_toggle_verbose(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Option 4: Toggle verbose logging and rebuild the active logger."""
+    session.verbose = not session.verbose
+    return cfg, _rebuild_logger(session, cfg)
+
+
+def _handle_config_toggle_debug(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Option 5: Toggle debug logging and rebuild the active logger."""
+    session.debug = not session.debug
+    return cfg, _rebuild_logger(session, cfg)
+
+
+def _handle_config_toggle_force(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Option 6: Toggle force overwrite mode."""
+    session.force = not session.force
+    return cfg, logger
+
+
+_CONFIG_HANDLERS: dict[
+    str,
+    Callable[
+        [MenuSession, dict[str, Any], logging.Logger],
+        tuple[dict[str, Any], logging.Logger],
+    ],
+] = {
+    "1": _handle_config_mode,
+    "2": _handle_config_toggle_tests,
+    "3": _handle_config_reports_dir,
+    "4": _handle_config_toggle_verbose,
+    "5": _handle_config_toggle_debug,
+    "6": _handle_config_toggle_force,
+    "7": _switch_session_project,
+}
+
+
+def _print_configure_menu(session: MenuSession) -> None:
+    """Display the 8-option Configure Session Options submenu."""
+    proj_label = session.project or "(custom root)"
+    print("\n--- Configure Session Options ---")
+    print(f"  1. Target Mode        [{session.mode}]")
+    print(f"  2. Include Tests      [{_on_off(session.include_tests)}]")
+    print(f"  3. Reports Directory  [{session.reports_dir}]")
+    print(f"  4. Verbose Output     [{_on_off(session.verbose)}]")
+    print(f"  5. Debug Logging      [{_on_off(session.debug)}]")
+    print(f"  6. Force Mode         [{_on_off(session.force)}]")
+    print(f"  7. Target Project     [{proj_label}]")
+    print("  0. Back")
+
+
 def _menu_configure(
     session: MenuSession,
     cfg: dict[str, Any],
     logger: logging.Logger,
 ) -> tuple[dict[str, Any], logging.Logger]:
-    """Layer 2D: Configure Session Options submenu (8 options).
-
-    Allows live toggling of mode, include_tests, reports_dir, verbose, debug,
-    force mode, and active target project without restarting gd-menu.
-
-    Args:
-        session: Active MenuSession mutated in-place.
-        cfg: Current merged GDT configuration dictionary.
-        logger: Current gd-menu logger instance.
-
-    Returns:
-        Updated (cfg, logger) tuple reflecting any logging or project changes.
-    """
+    """Layer 2D: Configure Session Options submenu (8 options)."""
     while True:
-        proj_label = session.project or "(custom root)"
-        print("\n--- Configure Session Options ---")
-        print(f"  1. Target Mode [{session.mode}]")
-        print(f"  2. Include Tests [{'ON' if session.include_tests else 'OFF'}]")
-        print(f"  3. Reports Directory [{session.reports_dir}]")
-        print(f"  4. Verbose Output [{'ON' if session.verbose else 'OFF'}]")
-        print(f"  5. Debug Logging [{'ON' if session.debug else 'OFF'}]")
-        print(f"  6. Force Mode [{'ON' if session.force else 'OFF'}]")
-        print(f"  7. Target Project [{proj_label}]")
-        print("  0. Back")
+        _print_configure_menu(session)
         choice = _safe_input("Select [0-7]: ")
         if choice in (None, "0"):
             return cfg, logger
-        if choice == "1":
-            _prompt_mode_update(session)
-        elif choice == "2":
-            session.include_tests = not session.include_tests
-        elif choice == "3":
-            new_dir = _safe_input(f"Reports directory [{session.reports_dir}]: ")
-            if new_dir:
-                session.reports_dir = Path(new_dir)
-        elif choice == "4":
-            session.verbose = not session.verbose
-            logger = setup_tool_logger(
-                "gd-menu", session.root, cfg, verbose=session.verbose, debug=session.debug
-            )
-        elif choice == "5":
-            session.debug = not session.debug
-            logger = setup_tool_logger(
-                "gd-menu", session.root, cfg, verbose=session.verbose, debug=session.debug
-            )
-        elif choice == "6":
-            session.force = not session.force
-        elif choice == "7":
-            cfg, logger = _switch_session_project(session, cfg, logger)
-        else:
+        handler = _CONFIG_HANDLERS.get(choice)
+        if handler is None:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-7.")
+            continue
+        cfg, logger = handler(session, cfg, logger)
+
+
+# --- Layer 1 Main Menu & CLI Entrypoint ---
+
+
+def _show_current_session(session: MenuSession, _logger: logging.Logger) -> None:
+    """Print active project, workspace root, and formatted session banner."""
+    print(f"Active Project: {session.project or '(custom root)'}")
+    print(f"Workspace Root: {session.root}")
+    print(f"Active Config:  {session.status_banner()}")
+
+
+_MAIN_MENU_HANDLERS: dict[str, Callable[[MenuSession, logging.Logger], None]] = {
+    "1": _menu_quality,
+    "2": _menu_intake_docs,
+    "3": _menu_backup,
+    "5": _show_current_session,
+}
+
+
+def _print_main_menu(session: MenuSession) -> None:
+    """Display the Layer 1 GenDesk Tools main menu."""
+    print(f"\n=== GenDesk Tools ({session.status_banner()}) ===")
+    print("  1. Code Quality & Reports")
+    print("  2. File Intake & Docs")
+    print("  3. Backup Manager (gdb)")
+    print("  4. Configure Session Options")
+    print("  5. Show Current Session")
+    print("  0. Exit")
+
+
+def _init_session(
+    args: argparse.Namespace,
+) -> tuple[MenuSession, dict[str, Any], logging.Logger] | None:
+    """Resolve project root, load TOML config, and construct the initial session."""
+    try:
+        root = resolve_project_root(
+            root_dir=args.root,
+            project=args.project,
+            config_path=args.config,
+        )
+        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
+    except Exception as exc:
+        print(f"[ERROR] Failed to load GDT configuration: {exc}")
+        return None
+
+    reports_dir = (
+        args.reports_dir
+        if args.reports_dir is not None
+        else Path(str(cfg.get("workspace", {}).get("reports_dir", "reports")))
+    )
+    mode = str(args.mode) if args.mode else str(cfg.get("default_mode", "gd_tools"))
+    session = MenuSession(
+        root=root,
+        project=args.project,
+        config_path=args.config,
+        mode=mode,
+        reports_dir=reports_dir,
+        verbose=bool(args.verbose),
+        debug=bool(args.debug),
+        prompts=True,
+    )
+    logger = _rebuild_logger(session, cfg)
+    return session, cfg, logger
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Construct and return the ArgumentParser for gd-menu.
 
     Returns:
-        Configured ArgumentParser with shared GDT flags, -m/--mode, and --reports-dir.
+        Configured ArgumentParser with shared GDT flags, -m/--mode/--scope,
+        and --reports-dir.
     """
     parser = argparse.ArgumentParser(
         prog="gd-menu",
@@ -488,10 +644,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-m",
         "--mode",
+        "--scope",
+        dest="mode",
         type=str,
         default=None,
         choices=list(VALID_MODES),
-        help="Initial target subsystem mode (defaults to project default_mode or gd_tools).",
+        help="Initial target subsystem scope/mode (defaults to project default_mode or gd_tools).",
     )
     parser.add_argument(
         "--reports-dir",
@@ -511,63 +669,25 @@ def run_menu(args: argparse.Namespace) -> int:
     Returns:
         POSIX exit code (0 on normal exit, 1 if initial configuration fails).
     """
-    # --- Initialize Project Root, Config & Session State ---
-    try:
-        root = resolve_project_root(
-            root_dir=args.root,
-            project=args.project,
-            config_path=args.config,
-        )
-        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
-    except Exception as exc:
-        print(f"[ERROR] Failed to load GDT configuration: {exc}")
+    init_result = _init_session(args)
+    if init_result is None:
         return 1
+    session, cfg, logger = init_result
 
-    reports_dir = (
-        args.reports_dir
-        if args.reports_dir is not None
-        else Path(str(cfg.get("workspace", {}).get("reports_dir", "reports")))
-    )
-    mode = str(args.mode) if args.mode else str(cfg.get("default_mode", "gd_tools"))
-    session = MenuSession(
-        root=root,
-        project=args.project,
-        config_path=args.config,
-        mode=mode,
-        reports_dir=reports_dir,
-        verbose=bool(args.verbose),
-        debug=bool(args.debug),
-        prompts=True,
-    )
-    logger = setup_tool_logger("gd-menu", root, cfg, verbose=session.verbose, debug=session.debug)
-
-    # --- Layer 1 Main Menu Loop ---
     while True:
-        print(f"\n=== GenDesk Tools ({session.status_banner()}) ===")
-        print("  1. Code Quality & Reports")
-        print("  2. File Intake & Docs")
-        print("  3. Backup Manager (gdb)")
-        print("  4. Configure Session Options")
-        print("  5. Show Current Session")
-        print("  0. Exit")
+        _print_main_menu(session)
         choice = _safe_input("Select [0-5]: ")
         if choice in (None, "0"):
             print("Exiting GenDesk Tools.")
             return 0
-        if choice == "1":
-            _menu_quality(session, logger)
-        elif choice == "2":
-            _menu_intake_docs(session, logger)
-        elif choice == "3":
-            _menu_backup(session, logger)
-        elif choice == "4":
+        if choice == "4":
             cfg, logger = _menu_configure(session, cfg, logger)
-        elif choice == "5":
-            print(f"Active Project: {session.project or '(custom root)'}")
-            print(f"Workspace Root: {session.root}")
-            print(f"Active Config: {session.status_banner()}")
-        else:
+            continue
+        handler = _MAIN_MENU_HANDLERS.get(choice)
+        if handler is None:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-5.")
+            continue
+        handler(session, logger)
 
 
 def main(argv: list[str] | None = None) -> None:
