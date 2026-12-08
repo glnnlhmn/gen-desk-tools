@@ -22,7 +22,7 @@ from gen_desk_tools.menu import (
     run_menu,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -62,7 +62,7 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
     with patch("sys.argv", ["gd-menu", "--root", str(tmp_path)]):
         with pytest.raises(SystemExit) as mod_exc:
             runpy.run_module("gen_desk_tools.__main__", run_name="__main__")
-    assert mod_exc.value.code == 0
+        assert mod_exc.value.code == 0
 
     mod = importlib.import_module("gen_desk_tools.__main__")
     assert mod.__name__ == "gen_desk_tools.__main__"
@@ -70,7 +70,7 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
 
 # ==========================================================================
 # GROUP 2: Session Propagation & Low-Level Helpers
-# Note: MenuSession.common_argv, _safe_input EOF handling, and _dispatch_cli.
+# Note: MenuSession.common_argv, project routing, _safe_input, _dispatch_cli.
 # ==========================================================================
 
 
@@ -86,6 +86,7 @@ def test_menu_session_common_argv_propagates_and_omits_optional_flags(tmp_path: 
         prompts=True,
     )
     full_argv = full_session.common_argv()
+    assert "--root" in full_argv and str(tmp_path) in full_argv
     assert "--config" in full_argv and str(cfg_file) in full_argv
     assert "--verbose" in full_argv
     assert "--debug" in full_argv
@@ -94,6 +95,14 @@ def test_menu_session_common_argv_propagates_and_omits_optional_flags(tmp_path: 
     minimal_session = MenuSession(root=tmp_path, prompts=False)
     min_argv = minimal_session.common_argv()
     assert min_argv == ["--root", str(tmp_path)]
+
+
+@pytest.mark.unit
+def test_menu_session_common_argv_uses_project_instead_of_root_when_set(tmp_path: Path) -> None:
+    """Verify MenuSession.common_argv emits --project without --root when project is active."""
+    session = MenuSession(root=tmp_path, project="gen-desk-tools", prompts=False)
+    assert session.common_argv() == ["--project", "gen-desk-tools"]
+    assert session.status_banner().startswith("Project: gen-desk-tools | Mode: gd_tools")
 
 
 @pytest.mark.regression
@@ -291,8 +300,8 @@ def test_menu_backup_dispatches_all_gdb_actions_and_validates_paths(
 
 
 # ==========================================================================
-# GROUP 6: Layer 2D — Configuration Submenu & Root Error Handling
-# Note: All 6 config toggles/inputs, invalid mode/choice, and bad root exit.
+# GROUP 6: Layer 2D — Configuration Submenu, Project Switching & Error Handling
+# Note: All 7 config toggles/inputs, project switching, invalid mode/choice, bad root.
 # ==========================================================================
 
 
@@ -346,3 +355,46 @@ def test_run_menu_handles_invalid_root_and_all_configuration_options(
     assert "Reports: gtemp" in out
     assert "Verbose: ON" in out
     assert "Debug: ON" in out
+
+
+@pytest.mark.integration
+def test_run_menu_project_routing_and_interactive_project_switch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify --project routing and interactive Target Project switching in Config submenu."""
+    proj_a = tmp_path / "proj_a"
+    proj_b = tmp_path / "proj_b"
+    proj_a.mkdir()
+    proj_b.mkdir()
+    registry = tmp_path / "gen_desk_tools.toml"
+    registry.write_text(
+        f"""
+default_project = "gen-desk"
+
+[projects.gen-desk]
+root = "{proj_a.as_posix()}"
+default_mode = "gda"
+
+[projects.gen-desk-tools]
+root = "{proj_b.as_posix()}"
+default_mode = "gd_tools"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Main -> 4 (Config) -> 7 (blank cancel) -> 7 (bad proj) -> 7 (gen-desk-tools) -> 0 -> 5 (Show) -> 0
+    inputs = iter(["4", "7", "", "7", "unknown-proj", "7", "gen-desk-tools", "0", "5", "0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+
+    args = build_parser().parse_args(
+        ["--project", "gen-desk", "--config", str(registry), "-m", "gda"]
+    )
+    assert run_menu(args) == 0
+    out = capsys.readouterr().out
+    assert "Project: gen-desk | Mode: gda" in out
+    assert "[ERROR] Failed to switch project to 'unknown-proj'" in out
+    assert "Switched project to 'gen-desk-tools'" in out
+    assert "Active Project: gen-desk-tools" in out
