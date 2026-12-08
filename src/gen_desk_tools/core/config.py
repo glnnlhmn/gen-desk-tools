@@ -11,6 +11,7 @@ Operational Role:
 Functions:
     deep_merge: Recursively merge two configuration dictionaries without mutation.
     find_registry_file: Locate gen_desk_tools.toml via GDT_CONFIG, upward walk, or repo root.
+    list_registered_projects: Return sorted project keys from the active registry file.
     resolve_project_root: Resolve the active workspace root from --root, --project, or registry.
     load_gdt_config: Load and merge GenDesk Tools settings across all active layers.
 """
@@ -25,7 +26,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_workspace_root
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.1+build.4"
 
 __all__ = [
     "DEFAULT_GDT_CONFIG",
@@ -34,6 +35,7 @@ __all__ = [
     "GDT_REGISTRY_FILENAME",
     "deep_merge",
     "find_registry_file",
+    "list_registered_projects",
     "load_gdt_config",
     "resolve_project_root",
 ]
@@ -138,6 +140,24 @@ def find_registry_file(
             return package_repo_candidate
 
     return None
+
+
+def list_registered_projects(
+    config_path: Path | None = None,
+    start_dir: Path | None = None,
+) -> tuple[str, ...]:
+    """Return sorted registered project keys from the active gen_desk_tools.toml."""
+    explicit_data = _load_explicit_config(config_path)
+    if explicit_data is not None:
+        data = explicit_data
+    else:
+        registry_path = find_registry_file(start_dir=start_dir)
+        data = _load_toml_file(registry_path) if registry_path is not None else {}
+
+    projects = data.get("projects")
+    if not isinstance(projects, dict):
+        return ()
+    return tuple(sorted(str(key) for key in projects))
 
 
 def _extract_global_sections(registry: dict[str, Any]) -> dict[str, Any]:
