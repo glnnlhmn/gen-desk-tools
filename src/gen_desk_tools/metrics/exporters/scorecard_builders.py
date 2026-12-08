@@ -26,7 +26,7 @@ from gen_desk_tools.metrics.collectors.pytest_analyzer import PytestSuiteAnalysi
 from gen_desk_tools.metrics.collectors.radon_collector import BatchRadonRollup, FileRadonMetrics
 from gen_desk_tools.metrics.collectors.ruff_collector import RuffDiagnostic
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "MASTER_HEADER",
@@ -70,6 +70,13 @@ def _coverage_totals(
 
     Returns ("N/A", "N/A", "N/A") when no matched files report statements, and
     "N/A" for branch coverage when a file set contains zero branches.
+
+    Args:
+        file_metrics: Iterable of Radon file telemetry records in scope.
+        coverage_map: Mapping from POSIX file path to pytest-cov metrics.
+
+    Returns:
+        Three-tuple of (stmt_pct, branch_pct, total_pct) rounded to 1 decimal.
     """
     stmts = cov_lines = branches = cov_branches = 0
     for item in file_metrics:
@@ -92,7 +99,14 @@ def _coverage_totals(
 def _sum_line_metrics(
     rollups: tuple[BatchRadonRollup, ...],
 ) -> tuple[int, int, int, int, int, int, int]:
-    """Sum file count, LOC, LLOC, SLOC, blank, comment, and docstring counts."""
+    """Sum file count, LOC, LLOC, SLOC, blank, comment, and docstring counts.
+
+    Args:
+        rollups: Per-batch Radon rollup records across all scoped batches.
+
+    Returns:
+        Seven-tuple of workspace-wide line and file totals.
+    """
     return (
         sum(r.file_count for r in rollups),
         sum(r.loc for r in rollups),
@@ -108,7 +122,15 @@ def _sum_complexity_metrics(
     rollups: tuple[BatchRadonRollup, ...],
     total_files: int,
 ) -> tuple[float, int, int]:
-    """Compute file-weighted average CC and total Grade C+ / MI < A counts."""
+    """Compute file-weighted average CC and total Grade C+ / MI < A counts.
+
+    Args:
+        rollups: Per-batch Radon rollup records.
+        total_files: Total number of audited files across all rollups.
+
+    Returns:
+        Three-tuple of (weighted_avg_cc, cc_c_plus_count, mi_below_a_count).
+    """
     weighted_sum = sum(r.avg_cc * r.file_count for r in rollups)
     avg_cc = round(weighted_sum / total_files, 2) if total_files > 0 else 0.0
     cc_c_plus = sum(r.cc_c_plus_count for r in rollups)
@@ -122,7 +144,17 @@ def _build_workspace_total_row(
     coverage_map: Mapping[str, FileCoverageMetrics],
     counts: tuple[int, int, int, int, int],
 ) -> list[Any]:
-    """Build the bottom TOTAL / WORKSPACE rollup row for Master_Scorecard."""
+    """Build the bottom TOTAL / WORKSPACE rollup row for Master_Scorecard.
+
+    Args:
+        rollups: Per-batch Radon rollup records.
+        file_metrics: Per-file Radon metrics across all scoped batches.
+        coverage_map: Mapping from POSIX file path to pytest-cov metrics.
+        counts: Five-tuple of (mypy, ruff, hygiene, boundary, smoke) totals.
+
+    Returns:
+        24-element list matching MASTER_HEADER column ordering.
+    """
     total_files, total_loc, total_lloc, total_sloc, total_blank, total_cmt, total_doc = (
         _sum_line_metrics(rollups)
     )
@@ -164,7 +196,17 @@ def _format_batch_scorecard_row(
     coverage_map: Mapping[str, FileCoverageMetrics],
     finding_counts: tuple[int, int, int, int, int],
 ) -> list[Any]:
-    """Format a single batch summary row for the Master_Scorecard tab."""
+    """Format a single batch summary row for the Master_Scorecard tab.
+
+    Args:
+        rollup: Aggregated Radon rollup for the batch.
+        batch_files: Per-file Radon metrics belonging to the batch.
+        coverage_map: Mapping from POSIX file path to pytest-cov metrics.
+        finding_counts: Five-tuple of (mypy, ruff, hygiene, boundary, smoke) counts.
+
+    Returns:
+        24-element list matching MASTER_HEADER column ordering.
+    """
     stmt_pct, br_pct, tot_pct = _coverage_totals(batch_files, coverage_map)
     mypy_c, ruff_c, hyg_c, bnd_c, smoke_c = finding_counts
     return [
@@ -202,7 +244,18 @@ def _count_batch_findings(
     hygiene_records: tuple[ModuleHygieneRecord, ...],
     import_edges: tuple[ImportEdgeRecord, ...],
 ) -> tuple[Counter[str], Counter[str], Counter[str], Counter[str], Counter[str]]:
-    """Tally mypy, Ruff, hygiene, import boundary, and smoke inflation counts per batch."""
+    """Tally mypy, Ruff, hygiene, import boundary, and smoke inflation counts per batch.
+
+    Args:
+        suite_analysis: Parsed pytest marker and fixture analysis.
+        mypy_diagnostics: Collected mypy diagnostic records.
+        ruff_diagnostics: Collected Ruff lint diagnostic records.
+        hygiene_records: Collected module hygiene audit records.
+        import_edges: Collected import dependency graph edges.
+
+    Returns:
+        Five-tuple of Counter[str] mappings keyed by batch_id.
+    """
     mypy_err = Counter(d.batch_id for d in mypy_diagnostics if d.severity == "error")
     ruff_err = Counter(r.batch_id for r in ruff_diagnostics)
     hyg_cnt = Counter(h.batch_id for h in hygiene_records if h.hygiene_flags)
@@ -221,7 +274,21 @@ def build_master_rows(
     hygiene_records: tuple[ModuleHygieneRecord, ...],
     import_edges: tuple[ImportEdgeRecord, ...],
 ) -> list[list[Any]]:
-    """Build Master_Scorecard tab rows with per-batch rollups and workspace total."""
+    """Build Master_Scorecard tab rows with per-batch rollups and workspace total.
+
+    Args:
+        rollups: Per-batch Radon rollup records.
+        file_metrics: Per-file Radon telemetry records.
+        coverage_map: Mapping from POSIX file path to pytest-cov metrics.
+        suite_analysis: Parsed pytest marker and fixture analysis.
+        mypy_diagnostics: Collected mypy diagnostic records.
+        ruff_diagnostics: Collected Ruff lint diagnostic records.
+        hygiene_records: Collected module hygiene audit records.
+        import_edges: Collected import dependency graph edges.
+
+    Returns:
+        2D row matrix beginning with MASTER_HEADER and ending with TOTAL / WORKSPACE.
+    """
     # --- Aggregate Per-Batch Diagnostic & Hygiene Counters ---
     mypy_err, ruff_err, hyg_cnt, bnd_cnt, smoke_cnt = _count_batch_findings(
         suite_analysis,

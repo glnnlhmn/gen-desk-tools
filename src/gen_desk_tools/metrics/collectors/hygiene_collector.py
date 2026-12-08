@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "ModuleHygieneRecord",
@@ -41,8 +41,8 @@ logger = logging.getLogger(__name__)
 # Enforces PEP 440 local build versioning: <major>.<minor>.<rev>+build.<counter>.
 _PEP440_BUILD_RE = re.compile(r"^\d+\.\d+\.\d+\+build\.\d+$")
 _EXEMPT_FILES = frozenset({"__init__.py", "__main__.py"})
-# Packages whose declarative leaf modules are verified by a single consolidated test_<pkg>.py.
-_CONSOLIDATED_TEST_PACKAGES = frozenset({"migrations"})
+# Packages whose leaf modules are verified by a single consolidated test_<pkg>.py.
+_CONSOLIDATED_TEST_PACKAGES = frozenset({"migrations", "exporters"})
 
 
 @dataclass(frozen=True)
@@ -118,18 +118,43 @@ def _is_listed_in_readme(py_file: Path) -> bool:
     return py_file.name in text or py_file.stem in text
 
 
+def _candidate_test_dirs(
+    workspace_root: Path,
+    subsys: str,
+    middle: tuple[str, ...],
+) -> tuple[Path, Path]:
+    """Build direct and test_-prefixed candidate directories under tests/."""
+    direct_dir = workspace_root.joinpath("tests", f"test_{subsys}", *middle)
+    prefixed_dir = workspace_root.joinpath(
+        "tests",
+        f"test_{subsys}",
+        *(f"test_{part}" for part in middle),
+    )
+    return direct_dir, prefixed_dir
+
+
+def _dirs_match_patterns(dirs: tuple[Path, ...], patterns: tuple[str, ...]) -> bool:
+    """Return True when any existing directory in dirs contains a file matching patterns."""
+    return any(
+        candidate.is_dir() and any(any(candidate.glob(pat)) for pat in patterns)
+        for candidate in dirs
+    )
+
+
 def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
     """Check whether a corresponding test file exists under tests/.
 
     Matches both exact/prefixed names (test_*<stem>.py) and suffixed domain or
     split test suites (test_*<stem>_*.py, e.g. test_archival_enums.py).
-    Supports direct mirrored paths (tests/test_<subsys>/<pkg>/) and prefixed
-    subdirectories (tests/test_<subsys>/test_<pkg>/), as well as consolidated
-    package test suites (e.g. test_migrations.py for schema/migrations/vNNN_*.py).
-    Exempts __init__.py and __main__.py.
+    Supports direct mirrored paths (tests/test_<subsys>/<pkg>/), prefixed
+    subdirectories (tests/test_<subsys>/test_<pkg>/), flattened parent test
+    directories (e.g. test_metrics/test_coverage_collector.py for
+    metrics/collectors/coverage_collector.py), and consolidated package test
+    suites (e.g. test_migrations.py, test_exporters.py).
+    Exempts __init__.py, __main__.py, and private helper modules (_*.py).
     """
     parts = Path(rel_path).parts
-    if parts[-1] in _EXEMPT_FILES:
+    if parts[-1] in _EXEMPT_FILES or parts[-1].startswith("_"):
         return True
     if len(parts) < 3 or parts[0] != "src":
         return False
@@ -138,31 +163,19 @@ def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
     middle = parts[2:-1]
     stem = Path(parts[-1]).stem
     patterns = (f"test_*{stem}.py", f"test_*{stem}_*.py")
-    direct_dir = workspace_root.joinpath("tests", f"test_{subsys}", *middle)
-    prefixed_dir = workspace_root.joinpath(
-        "tests",
-        f"test_{subsys}",
-        *(f"test_{part}" for part in middle),
-    )
-    if any(
-        candidate.is_dir() and any(any(candidate.glob(pat)) for pat in patterns)
-        for candidate in (direct_dir, prefixed_dir)
-    ):
+
+    if _dirs_match_patterns(_candidate_test_dirs(workspace_root, subsys, middle), patterns):
         return True
 
+    if len(middle) >= 2:
+        parent_dirs = _candidate_test_dirs(workspace_root, subsys, middle[:-1])
+        if _dirs_match_patterns(parent_dirs, patterns):
+            return True
+
     if middle and middle[-1] in _CONSOLIDATED_TEST_PACKAGES:
-        parent_middle = middle[:-1]
+        parent_dirs = _candidate_test_dirs(workspace_root, subsys, middle[:-1])
         consolidated_name = f"test_{middle[-1]}.py"
-        parent_direct = workspace_root.joinpath("tests", f"test_{subsys}", *parent_middle)
-        parent_prefixed = workspace_root.joinpath(
-            "tests",
-            f"test_{subsys}",
-            *(f"test_{part}" for part in parent_middle),
-        )
-        return any(
-            (candidate / consolidated_name).is_file()
-            for candidate in (parent_direct, parent_prefixed)
-        )
+        return any((candidate / consolidated_name).is_file() for candidate in parent_dirs)
 
     return False
 

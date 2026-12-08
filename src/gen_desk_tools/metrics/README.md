@@ -17,8 +17,8 @@ Multi-stage code quality, coverage, test suite AST analysis, module hygiene, imp
 
 | Module        | Version         | Canonical Description                                                       |
 | :------------ | :-------------- | :-------------------------------------------------------------------------- |
-| `cli.py`      | `1.0.1+build.2` | Command-line interface and 7-stage pipeline orchestrator for gd_metrics.    |
-| `config.py`   | `1.0.1+build.2` | Layered configuration loader for gd_metrics with 4-tier diagnostic logging. |
+| `cli.py`      | `1.0.1+build.3` | Command-line interface and 7-stage pipeline orchestrator for gd_metrics.    |
+| `config.py`   | `1.0.1+build.3` | Layered configuration loader for gd_metrics with 4-tier diagnostic logging. |
 | `progress.py` | `1.0.1+build.1` | Real-time stage and file progress reporter for gd_metrics.                  |
 
 ## Public Exports & Consumption Contract
@@ -26,4 +26,4 @@ Exports: `BatchDefinition`, `MetricsConfig`, `ProgressReporter`, `__version__`, 
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9b07ec96e09450ae -->
+<!-- gdrm-hash: b791287ea5b5a67f -->

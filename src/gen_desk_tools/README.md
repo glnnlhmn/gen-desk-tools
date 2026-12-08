@@ -23,11 +23,11 @@ Top-level namespace and workstation tooling root providing shared core primitive
 
 | Module    | Version         | Canonical Description                                         |
 | :-------- | :-------------- | :------------------------------------------------------------ |
-| `menu.py` | `1.0.1+build.1` | Layered interactive console menu for GenDesk Tools (gd-menu). |
+| `menu.py` | `1.0.1+build.2` | Layered interactive console menu for GenDesk Tools (gd-menu). |
 
 ## Public Exports & Consumption Contract
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4db1df4951259c72 -->
+<!-- gdrm-hash: e658f85246f9fc2e -->

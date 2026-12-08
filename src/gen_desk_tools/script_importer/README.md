@@ -13,13 +13,13 @@ Hermetic staging intake pipeline inspecting staged files for routing headers, en
 
 | Module       | Version         | Canonical Description                                                 |
 | :----------- | :-------------- | :-------------------------------------------------------------------- |
-| `cli.py`     | `1.0.1+build.1` | Command-line interface entrypoint for GenDesk Script Importer (gsi).  |
+| `cli.py`     | `1.0.1+build.3` | Command-line interface entrypoint for GenDesk Script Importer (gsi).  |
 | `headers.py` | `1.0.1+build.1` | Multi-format routing header parser for GenDesk Script Importer (gsi). |
-| `intake.py`  | `1.0.1+build.1` | Hermetic file intake orchestrator for GenDesk Script Importer (gsi).  |
+| `intake.py`  | `1.0.1+build.6` | Hermetic file intake orchestrator for GenDesk Script Importer (gsi).  |
 
 ## Public Exports & Consumption Contract
 Exports: `build_parser`, `main`, `parse_metadata_header`, `run_intake`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a6aab79399be33a3 -->
+<!-- gdrm-hash: 3e09554fabcb03f4 -->
