@@ -37,7 +37,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MANDATORY_EXCLUSIONS, resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.1+build.5"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -53,7 +53,7 @@ __all__ = [
     "sync_manifest_file",
 ]
 
-DEFAULT_PACKAGES_REL_PATH = Path("src/gen_desk_tools/readme_gen/readme_gen.toml")
+DEFAULT_PACKAGES_REL_PATH = Path("config/readme_gen.toml")
 
 SCOPE_ALIASES: dict[str, str] = {
     "gda": "src/gda",
@@ -443,17 +443,13 @@ def _resolve_manifest_path(
     cfg: dict[str, Any],
     packages_config: Path | None,
 ) -> Path:
-    """Resolve the active readme_gen.toml path from CLI, project config, or legacy fallback."""
+    """Resolve the active readme_gen.toml path from CLI, project config, or config/ default."""
     if packages_config is not None:
         return packages_config
     configured = str(cfg.get("readme_gen", {}).get("manifest", "")).strip()
     if configured:
         candidate = Path(configured)
-        resolved = candidate if candidate.is_absolute() else (resolved_root / candidate)
-        if resolved.is_file():
-            return resolved
-        legacy = resolved_root / DEFAULT_PACKAGES_REL_PATH
-        return legacy if legacy.is_file() else resolved
+        return candidate if candidate.is_absolute() else (resolved_root / candidate)
     return resolved_root / DEFAULT_PACKAGES_REL_PATH
 
 

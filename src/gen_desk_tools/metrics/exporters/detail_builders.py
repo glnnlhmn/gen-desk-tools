@@ -28,7 +28,7 @@ from gen_desk_tools.metrics.collectors.pytest_analyzer import PytestSuiteAnalysi
 from gen_desk_tools.metrics.collectors.radon_collector import FileRadonMetrics
 from gen_desk_tools.metrics.collectors.ruff_collector import RuffDiagnostic
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "build_diagnostic_rows",

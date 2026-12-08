@@ -38,7 +38,7 @@ from gen_desk_tools.backup_mgr.restorer import (
     restore_from_git,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "AuditRecord",

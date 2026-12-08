@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.1"
 
 
 @pytest.fixture

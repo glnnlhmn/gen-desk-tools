@@ -27,7 +27,7 @@ from gen_desk_tools.readme_gen.generator import (
     sync_manifest_file,
 )
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.2+build.2"
 
 
 def _close_gdrm_logger() -> None:
@@ -455,43 +455,36 @@ def test_discover_packages_synthesizes_and_merges_overrides(tmp_path: Path) -> N
 def test_run_resolves_project_manifest_sync_and_force_overwrite(
     gdt_workspace: Path,
 ) -> None:
-    """Verify _resolve_manifest_path branches, --sync-manifest, and --force rewrite."""
+    """Verify _resolve_manifest_path defaults to config/readme_gen.toml, syncs, and force-writes."""
     pkg = gdt_workspace / "src" / "gda" / "demo"
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text('"""Demo package."""\n', encoding="utf-8")
     readme = pkg / "README.md"
     readme.write_text("# Hand-edited\n", encoding="utf-8")
 
-    cfg = {"readme_gen": {"manifest": "config/readme_gen.toml"}}
-    assert (
-        _resolve_manifest_path(gdt_workspace, cfg, None)
-        == gdt_workspace / "config" / "readme_gen.toml"
+    assert _resolve_manifest_path(gdt_workspace, {}, None) == (
+        gdt_workspace / DEFAULT_PACKAGES_REL_PATH
+    )
+    assert DEFAULT_PACKAGES_REL_PATH == Path("config/readme_gen.toml")
+
+    cfg_rel = {"readme_gen": {"manifest": "config/custom_readme.toml"}}
+    assert _resolve_manifest_path(gdt_workspace, cfg_rel, None) == (
+        gdt_workspace / "config" / "custom_readme.toml"
     )
 
-    legacy = gdt_workspace / DEFAULT_PACKAGES_REL_PATH
-    _write_manifest(
-        legacy,
-        '[[packages]]\npath = "src/gda/demo"\ntitle = "Legacy"\nrole = "R"\ntest_path = "t"\nquality_gate = "100%"\n',
-    )
-    assert _resolve_manifest_path(gdt_workspace, cfg, None) == legacy
-
-    config_manifest = gdt_workspace / "config" / "readme_gen.toml"
-    _write_manifest(
-        config_manifest,
-        '[[packages]]\npath = "src/gda/demo"\ntitle = "Cfg"\nrole = "R"\ntest_path = "t"\nquality_gate = "100%"\n',
-    )
-    assert _resolve_manifest_path(gdt_workspace, cfg, None) == config_manifest
+    abs_manifest = (gdt_workspace / "abs_readme.toml").resolve()
+    cfg_abs = {"readme_gen": {"manifest": str(abs_manifest)}}
+    assert _resolve_manifest_path(gdt_workspace, cfg_abs, None) == abs_manifest
 
     try:
         assert run(root_dir=gdt_workspace, force=True, sync_manifest=True) == 0
     finally:
         _close_gdrm_logger()
 
-    assert "# Demo" in readme.read_text(encoding="utf-8") or "# Legacy" in readme.read_text(
-        encoding="utf-8"
-    )
+    config_manifest = gdt_workspace / "config" / "readme_gen.toml"
+    assert config_manifest.is_file()
+    assert "# Package Documentation (src/gda/demo)" in readme.read_text(encoding="utf-8")
 
-    legacy.unlink()
     config_manifest.unlink()
     try:
         assert run(root_dir=gdt_workspace, force=True) == 0

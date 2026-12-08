@@ -11,7 +11,7 @@ from __future__ import annotations
 from gen_desk_tools.coverage_gaps.cli import build_parser, main, run
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report, parse_gap_range
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "build_parser",

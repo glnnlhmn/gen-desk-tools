@@ -21,7 +21,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import ensure_within_root
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "HEADER_SCAN_LINES",

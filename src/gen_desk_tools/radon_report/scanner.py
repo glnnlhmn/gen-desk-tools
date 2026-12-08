@@ -24,7 +24,7 @@ from gen_desk_tools.core.backup import atomic_write_text
 from gen_desk_tools.core.process import run_command
 from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_report_path
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "DEFAULT_MAX_DEPTH",

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from gen_desk_tools.metrics.cli import main
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 if __name__ == "__main__":
     raise SystemExit(main())

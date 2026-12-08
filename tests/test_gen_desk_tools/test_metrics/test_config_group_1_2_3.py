@@ -12,7 +12,7 @@ import pytest
 from gen_desk_tools.metrics import config as config_mod
 from gen_desk_tools.metrics.config import load_config, resolve_batches
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.0.2+build.2"
 
 
 # ==========================================================================
@@ -26,7 +26,7 @@ __version__ = "1.0.1+build.2"
 def test_load_config_merges_three_toml_levels_with_proper_precedence(
     metrics_workspace: Path,
 ) -> None:
-    """Verify pyproject.toml < gen_desk_tools.toml < metrics.toml precedence."""
+    """Verify pyproject.toml < gen_desk_tools.toml < config/metrics.toml precedence."""
     (metrics_workspace / "pyproject.toml").write_text(
         "[tool.ruff]\nline-length = 100\n"
         '[tool.pytest.ini_options]\nmarkers = ["unit: Unit tests", "smoke: Smoke", ""]\n'
@@ -44,9 +44,9 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(
         encoding="utf-8",
     )
 
-    metrics_dir = pkg_dir / "metrics"
-    metrics_dir.mkdir(parents=True)
-    (metrics_dir / "metrics.toml").write_text(
+    config_dir = metrics_workspace / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "metrics.toml").write_text(
         '[telemetry]\ndefault_scopes = ["gda", "system"]\n'
         'sheet_url = "https://example.com/metrics-sheet"\n'
         "[gates.coverage]\ngda = 98.0\n"
@@ -332,15 +332,15 @@ def test_resolve_batches_explicit_filter_overrides_scope_filter(tmp_path: Path) 
 
 
 @pytest.mark.integration
-def test_load_config_project_registry_overlay_legacy_fallback_and_batch_disables_sheets(
+def test_load_config_project_registry_overlay_and_batch_disables_sheets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify --project resolution, registry metrics overlay, legacy fallback, and --batch JSON-only."""
+    """Verify --project resolution, config/metrics.toml loading, registry overlay, and --batch JSON-only."""
     proj_dir = tmp_path / "proj"
-    legacy_dir = proj_dir / "src" / "gen_desk_tools" / "metrics"
-    legacy_dir.mkdir(parents=True)
-    (legacy_dir / "metrics.toml").write_text(
+    config_dir = proj_dir / "config"
+    config_dir.mkdir(parents=True)
+    (config_dir / "metrics.toml").write_text(
         "[telemetry]\nsync_sheets_by_default = true\n"
         '[[batches]]\nid = "b1"\nscope = "gd_tools"\ntier = "Tooling"\n'
         'paths = ["src/gen_desk_tools"]\ntest_paths = ["tests/test_gen_desk_tools"]\n',
@@ -364,7 +364,7 @@ def test_load_config_project_registry_overlay_legacy_fallback_and_batch_disables
 
     cfg = load_config(project="demo", env={})
     assert cfg.workspace_root == proj_dir.resolve()
-    assert cfg.config_path == legacy_dir / "metrics.toml"
+    assert cfg.config_path == proj_dir.resolve() / "config" / "metrics.toml"
     assert cfg.sheet_id == "sheet_abc"
     assert cfg.scopes == ("gd_tools",)
     assert cfg.sync_sheets is True
@@ -374,6 +374,6 @@ def test_load_config_project_registry_overlay_legacy_fallback_and_batch_disables
 
     assert config_mod._apply_registry_metrics_overlay({"telemetry": {}}, {}) == {"telemetry": {}}
 
-    (legacy_dir / "metrics.toml").unlink()
+    (config_dir / "metrics.toml").unlink()
     cfg_no_files = load_config(project="demo", env={})
     assert cfg_no_files.config_path == proj_dir.resolve() / "config" / "metrics.toml"

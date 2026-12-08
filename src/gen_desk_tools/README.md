@@ -1,11 +1,11 @@
 <!--Path: src/gen_desk_tools/README.md-->
-# GenDesk Tools Namespace Package (gen_desk_tools)
+# Package Documentation (src/gen_desk_tools)
 
 ## Architectural Role
-Top-level namespace and workstation tooling root providing shared core primitives, backup management, coverage gap extraction, telemetry collection, combined Radon reporting, README generation, script intake, and directory structure reporting.
+GenDesk Tools (GDT) workstation automation suite.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gen_desk_tools/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,11 +23,11 @@ Top-level namespace and workstation tooling root providing shared core primitive
 
 | Module    | Version         | Canonical Description                                         |
 | :-------- | :-------------- | :------------------------------------------------------------ |
-| `menu.py` | `1.0.1+build.2` | Layered interactive console menu for GenDesk Tools (gd-menu). |
+| `menu.py` | `1.0.2+build.1` | Layered interactive console menu for GenDesk Tools (gd-menu). |
 
 ## Public Exports & Consumption Contract
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: e658f85246f9fc2e -->
+<!-- gdrm-hash: 5e7be81199b3b301 -->

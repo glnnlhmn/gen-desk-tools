@@ -42,7 +42,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.1+build.6"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "FALLBACK_DEFAULT_PROJECT",

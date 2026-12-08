@@ -12,7 +12,7 @@ import pytest
 
 from gen_desk_tools.core.cli import add_common_args, prompt_int_default, prompt_yes_no
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Common Argument Registration

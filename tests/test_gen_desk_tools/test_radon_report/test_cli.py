@@ -14,7 +14,7 @@ import pytest
 
 from gen_desk_tools.radon_report.cli import build_parser, main, run
 
-__version__ = "1.0.1+build.4"
+__version__ = "1.0.2+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints

@@ -21,7 +21,7 @@ from typing import Any, NamedTuple
 
 from gen_desk_tools.backup_mgr.engine import parse_backup_filename
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.2+build.1"
 
 __all__ = [
     "PruneCandidate",

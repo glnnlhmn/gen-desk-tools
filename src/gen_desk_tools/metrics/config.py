@@ -31,7 +31,7 @@ from typing import Any
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "BatchDefinition",
@@ -47,7 +47,7 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 DEFAULT_PACKAGE_CONFIG_REL_PATH = Path("src/gen_desk_tools/gen_desk_tools.toml")
-DEFAULT_CONFIG_REL_PATH = Path("src/gen_desk_tools/metrics/metrics.toml")
+DEFAULT_CONFIG_REL_PATH = Path("config/metrics.toml")
 VALID_SCOPES = frozenset({"gda", "system", "cli", "gen_desk", "gd_tools", "all"})
 DEFAULT_COVERAGE_GATES: dict[str, float] = {
     "gda": 95.0,
@@ -279,20 +279,15 @@ def _resolve_workspace_root_arg(workspace_root: Path | None, project: str | None
 
 
 def _resolve_tool_config_path(root: Path, gdt_metrics_cfg: Any) -> Path:
-    """Resolve the project metrics.toml path with legacy in-package fallback."""
+    """Resolve the project metrics.toml path, defaulting to config/metrics.toml."""
     configured_rel = (
         str(gdt_metrics_cfg.get("config", "")).strip() if isinstance(gdt_metrics_cfg, dict) else ""
     )
-    tool_config_path = (
+    return (
         _resolve_path_setting(root, configured_rel)
         if configured_rel
         else (root / DEFAULT_CONFIG_REL_PATH)
     )
-    if not tool_config_path.exists() and configured_rel:
-        legacy_path = root / DEFAULT_CONFIG_REL_PATH
-        if legacy_path.exists():
-            return legacy_path
-    return tool_config_path
 
 
 def _merge_base_toml_layers(
@@ -384,7 +379,7 @@ def load_config(
     Precedence (lowest to highest):
         1. Workspace pyproject.toml & core GDT defaults ([tool.gen_desk_tools])
         2. Package root src/gen_desk_tools/gen_desk_tools.toml
-        3. Tool level config/metrics.toml (or legacy src/gen_desk_tools/metrics/metrics.toml)
+        3. Tool level config/metrics.toml
         4. Multi-project registry [projects.<name>.metrics] overrides
         5. Optional manual TOML override (config_path or GDA_METRICS_CONFIG)
         6. GDA_METRICS_* environment variables & explicit CLI override arguments

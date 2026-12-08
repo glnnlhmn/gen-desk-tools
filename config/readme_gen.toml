@@ -1,0 +1,79 @@
+# Path: G:/My Drive/gen-desk-tools/config/readme_gen.toml
+# Auto-synced by gen_desk_tools.readme_gen (gdrm --sync-manifest).
+
+[[packages]]
+path = "src/gen_desk_tools"
+title = "Package Documentation (src/gen_desk_tools)"
+role = "GenDesk Tools (GDT) workstation automation suite."
+test_path = "tests/test_gen_desk_tools"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/backup_mgr"
+title = "Package Documentation (src/gen_desk_tools/backup_mgr)"
+role = "GenDesk Backup Manager package (gdb)."
+test_path = "tests/test_gen_desk_tools/test_backup_mgr"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/core"
+title = "Package Documentation (src/gen_desk_tools/core)"
+role = "Shared internal primitives for GenDesk Tools (workspace, config, backup, logging, CLI, process)."
+test_path = "tests/test_gen_desk_tools/test_core"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/coverage_gaps"
+title = "Package Documentation (src/gen_desk_tools/coverage_gaps)"
+role = "GenDesk Coverage Gaps package (gaps)."
+test_path = "tests/test_gen_desk_tools/test_coverage_gaps"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/metrics"
+title = "Package Documentation (src/gen_desk_tools/metrics)"
+role = "First-class code quality, coverage, and test suite telemetry package."
+test_path = "tests/test_gen_desk_tools/test_metrics"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/metrics/collectors"
+title = "Package Documentation (src/gen_desk_tools/metrics/collectors)"
+role = "Telemetry collectors for Radon, pytest coverage, AST analysis, mypy, and Ruff."
+test_path = "tests/test_gen_desk_tools/test_metrics/test_collectors"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/metrics/exporters"
+title = "Package Documentation (src/gen_desk_tools/metrics/exporters)"
+role = "Telemetry exporters for Google Sheets sync and local JSON snapshots."
+test_path = "tests/test_gen_desk_tools/test_metrics/test_exporters"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/radon_report"
+title = "Package Documentation (src/gen_desk_tools/radon_report)"
+role = "Combined Radon static analysis report package (gdradon)."
+test_path = "tests/test_gen_desk_tools/test_radon_report"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/readme_gen"
+title = "Package Documentation (src/gen_desk_tools/readme_gen)"
+role = "AST-driven package README.md documentation generator package (gdrm)."
+test_path = "tests/test_gen_desk_tools/test_readme_gen"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/script_importer"
+title = "Package Documentation (src/gen_desk_tools/script_importer)"
+role = "Hermetic script and asset intake pipeline package (gsi)."
+test_path = "tests/test_gen_desk_tools/test_script_importer"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/structure"
+title = "Package Documentation (src/gen_desk_tools/structure)"
+role = "GenDesk Structure package (gd-struct)."
+test_path = "tests/test_gen_desk_tools/test_structure"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
