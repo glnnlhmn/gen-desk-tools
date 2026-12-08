@@ -29,7 +29,7 @@ from gen_desk_tools.core.backup import atomic_copy, is_protected_domain
 from gen_desk_tools.core.process import run_command
 from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.1+build.4"
 
 __all__ = [
     "BackupCandidate",
@@ -139,7 +139,16 @@ def restore_file_entry(
     archive_root = resolve_operational_dir(root_dir, cfg, "archive_dir", "archive")
     candidate = find_latest_archive_backup(posix_rel, archive_root)
     if candidate is not None:
-        atomic_copy(candidate.path, target)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            atomic_copy(candidate.path, target)
+        except OSError as exc:
+            return _log_result(
+                False,
+                f"FAILED (I/O error restoring archive backup): {posix_rel}: {exc}",
+                logger,
+                logging.ERROR,
+            )
         return _log_result(
             True,
             f"RESTORED (archive): {posix_rel} <- {candidate.path.name}",
