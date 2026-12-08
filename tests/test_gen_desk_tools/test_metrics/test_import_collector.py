@@ -20,7 +20,7 @@ from gen_desk_tools.metrics.collectors.import_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.1+build.4"
 
 _IMPORT_LOGGER = "gen_desk_tools.metrics.collectors.import_collector"
 
@@ -165,7 +165,7 @@ def test_collect_import_graph_enforces_gen_desk_tools_internal_layers(
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Empty batches and RARE-06 dynamic, star, and multi-level relative imports.
+# Note: Empty batches, unresolvable relative imports, and RARE-06 dynamic/star.
 # ==========================================================================
 
 
@@ -173,6 +173,19 @@ def test_collect_import_graph_enforces_gen_desk_tools_internal_layers(
 def test_collect_import_graph_empty_batches_returns_empty_tuple(tmp_path: Path) -> None:
     """Verify collect_import_graph returns an empty tuple when given no batches."""
     assert collect_import_graph(tmp_path, ()) == ()
+
+
+@pytest.mark.regression
+def test_collect_import_graph_ignores_unresolvable_top_level_relative_import(
+    tmp_path: Path,
+) -> None:
+    """Verify a bare relative import in a top-level non-package module is skipped cleanly."""
+    src_dir = tmp_path / "src"
+    src_dir.mkdir(parents=True)
+    (src_dir / "standalone.py").write_text("from . import sibling\n", encoding="utf-8")
+    batches = (BatchDefinition("Top", "src", "T0", ("src/standalone.py",), ()),)
+
+    assert collect_import_graph(tmp_path, batches, progress=None) == ()
 
 
 @pytest.mark.regression

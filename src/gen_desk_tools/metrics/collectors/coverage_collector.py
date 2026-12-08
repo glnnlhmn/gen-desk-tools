@@ -34,7 +34,7 @@ from gen_desk_tools.core.process import run_command
 from gen_desk_tools.metrics.config import BatchDefinition, MetricsConfig
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "CoverageRunResult",
@@ -190,6 +190,35 @@ def _collect_existing_targets(
     return test_targets, cov_targets
 
 
+def _build_pytest_cmd(
+    test_targets: list[str],
+    cov_targets: list[str],
+    basetemp: Path,
+    cov_json_path: Path,
+) -> list[str]:
+    """Construct the pytest-cov subprocess command line."""
+    cmd = [
+        sys.executable,
+        "-m",
+        "pytest",
+        *test_targets,
+        f"--basetemp={basetemp}",
+        "--cov-branch",
+        f"--cov-report=json:{cov_json_path}",
+    ]
+    cmd.extend(f"--cov={target}" for target in cov_targets)
+    return cmd
+
+
+def _extract_summary_note(stdout: str, returncode: int) -> str:
+    """Return the last non-empty line of pytest stdout, or an exit-code fallback."""
+    for line in reversed(stdout.splitlines()):
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return f"pytest exited with code {returncode}"
+
+
 def run_pytest_coverage(
     config: MetricsConfig,
     batches: tuple[BatchDefinition, ...],
@@ -224,18 +253,7 @@ def run_pytest_coverage(
     # --- Build & Execute Pytest Command ---
     config.pytest_basetemp.mkdir(parents=True, exist_ok=True)
     cov_json_path = config.pytest_basetemp / "coverage.json"
-
-    cmd = [
-        sys.executable,
-        "-m",
-        "pytest",
-        *test_targets,
-        f"--basetemp={config.pytest_basetemp}",
-        "--cov-branch",
-        f"--cov-report=json:{cov_json_path}",
-    ]
-    for target in cov_targets:
-        cmd.append(f"--cov={target}")
+    cmd = _build_pytest_cmd(test_targets, cov_targets, config.pytest_basetemp, cov_json_path)
 
     logger.log(
         VERBOSE,
@@ -268,13 +286,7 @@ def run_pytest_coverage(
         )
 
     # --- Extract Final Summary Line & Parse JSON Artifact ---
-    last_line = ""
-    for line in reversed(completed.stdout.splitlines()):
-        stripped = line.strip()
-        if stripped:
-            last_line = stripped
-            break
-    summary_note = last_line or f"pytest exited with code {completed.returncode}"
+    summary_note = _extract_summary_note(completed.stdout, completed.returncode)
     files = parse_coverage_json(cov_json_path, config.workspace_root)
 
     logger.info(
