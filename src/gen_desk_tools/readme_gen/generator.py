@@ -37,7 +37,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MANDATORY_EXCLUSIONS, resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.0.1+build.5"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -124,22 +124,34 @@ def _synthesize_package_entry(pkg_dir: Path, root_path: Path) -> dict[str, Any]:
     }
 
 
+def _index_manifest_overrides(
+    manifest_packages: list[dict[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
+    """Index manifest package overrides by normalized POSIX path."""
+    indexed: dict[str, dict[str, Any]] = {}
+    for pkg in manifest_packages or []:
+        if "path" in pkg:
+            norm_path = str(pkg["path"]).replace("\\", "/").rstrip("/")
+            indexed[norm_path] = {**pkg, "path": norm_path}
+    return indexed
+
+
+def _is_excluded_path(rel_parts: tuple[str, ...]) -> bool:
+    """Return True when any path segment is hidden or in MANDATORY_EXCLUSIONS."""
+    return any(part in MANDATORY_EXCLUSIONS or part.startswith(".") for part in rel_parts)
+
+
 def discover_packages(
     root_path: Path,
     manifest_packages: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Discover Python packages under src/ and merge with optional manifest overrides."""
-    overrides: dict[str, dict[str, Any]] = {
-        str(pkg["path"]).replace("\\", "/").rstrip("/"): dict(pkg)
-        for pkg in (manifest_packages or [])
-        if "path" in pkg
-    }
+    overrides = _index_manifest_overrides(manifest_packages)
     discovered: dict[str, dict[str, Any]] = {}
     src_dir = root_path / "src"
     if src_dir.is_dir():
         for init_file in sorted(src_dir.rglob("__init__.py")):
-            rel_parts = init_file.relative_to(root_path).parts
-            if any(part in MANDATORY_EXCLUSIONS or part.startswith(".") for part in rel_parts):
+            if _is_excluded_path(init_file.relative_to(root_path).parts):
                 continue
             pkg_dir = init_file.parent
             rel_posix = pkg_dir.relative_to(root_path).as_posix()
@@ -150,8 +162,7 @@ def discover_packages(
 
     # Preserve any manifest-only entries not yet present under src/
     for path_key, entry in overrides.items():
-        if path_key not in discovered:
-            discovered[path_key] = entry
+        discovered.setdefault(path_key, entry)
 
     return [discovered[key] for key in sorted(discovered)]
 
@@ -357,6 +368,36 @@ def prompt_overwrite(target_file: Path) -> str:
         print("Invalid choice. Please enter 'y', 'n', 'a', or 'q'.")
 
 
+def _decide_readme_action(
+    readme_file: Path,
+    new_content: str,
+    *,
+    force: bool,
+    overwrite_all: bool,
+    logger: logging.Logger,
+) -> tuple[str, bool]:
+    """Decide whether to 'write', 'skip', or 'abort' for a target README.md."""
+    if force or not readme_file.is_file():
+        return "write", overwrite_all
+
+    existing_content = readme_file.read_text(encoding="utf-8").replace("\r\n", "\n")
+    if existing_content == new_content:
+        logger.info("[UNCHANGED] %s", readme_file)
+        return "skip", overwrite_all
+
+    if overwrite_all or is_unmodified_generated_readme(existing_content):
+        return "write", overwrite_all
+
+    decision = prompt_overwrite(readme_file)
+    if decision == "n":
+        logger.info("[SKIP] User declined overwrite: %s", readme_file)
+        return "skip", overwrite_all
+    if decision == "q":
+        logger.warning("[ABORT] Documentation generation cancelled by user.")
+        return "abort", overwrite_all
+    return "write", (decision == "a")
+
+
 def _write_package_readmes(
     packages: list[dict[str, Any]],
     root_path: Path,
@@ -379,23 +420,17 @@ def _write_package_readmes(
 
         readme_file = target_dir / "README.md"
         readme_content = generate_package_readme(pkg, root_path)
-
-        if not force and readme_file.is_file():
-            existing_content = readme_file.read_text(encoding="utf-8").replace("\r\n", "\n")
-            if existing_content == readme_content:
-                logger.info("[UNCHANGED] %s", readme_file)
-                continue
-
-            if not overwrite_all and not is_unmodified_generated_readme(existing_content):
-                decision = prompt_overwrite(readme_file)
-                if decision == "n":
-                    logger.info("[SKIP] User declined overwrite: %s", readme_file)
-                    continue
-                if decision == "a":
-                    overwrite_all = True
-                elif decision == "q":
-                    logger.warning("[ABORT] Documentation generation cancelled by user.")
-                    return 0
+        action, overwrite_all = _decide_readme_action(
+            readme_file,
+            readme_content,
+            force=force,
+            overwrite_all=overwrite_all,
+            logger=logger,
+        )
+        if action == "skip":
+            continue
+        if action == "abort":
+            return 0
 
         atomic_write_text(readme_file, readme_content)
         logger.info("[OK] Generated: %s", readme_file)
@@ -454,9 +489,7 @@ def run(
     try:
         manifest_root: str | None = None
         manifest_packages: list[dict[str, Any]] = []
-        if packages_config is not None:
-            manifest_root, manifest_packages = load_package_definitions(manifest_path)
-        elif manifest_path.is_file():
+        if packages_config is not None or manifest_path.is_file():
             manifest_root, manifest_packages = load_package_definitions(manifest_path)
 
         effective_root = (
