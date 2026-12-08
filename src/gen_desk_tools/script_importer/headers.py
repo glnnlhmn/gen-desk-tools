@@ -21,7 +21,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import ensure_within_root
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "HEADER_SCAN_LINES",
@@ -160,7 +160,7 @@ def parse_metadata_header(file_path: Path, root_dir: Path) -> tuple[str | None, 
     within the first 3 lines, or resolves outside root_dir.
     """
     try:
-        content = file_path.read_text(encoding="utf-8")
+        content = file_path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return None, None
 

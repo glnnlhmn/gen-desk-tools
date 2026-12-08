@@ -19,13 +19,14 @@ import pytest
 from gen_desk_tools.menu import (
     MenuSession,
     _dispatch_cli,
+    _init_session,
     _safe_input,
     build_parser,
     main,
     run_menu,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.4"
 
 
 def _make_system_exit(code: Any) -> Callable[[list[str] | None], None]:
@@ -88,7 +89,7 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Parser --scope alias and MenuSession argument/banner propagation.
+# Note: Parser --scope alias, default project on --root, and session argv.
 # ==========================================================================
 
 
@@ -133,9 +134,54 @@ def test_menu_session_common_argv_uses_project_instead_of_root_when_set(tmp_path
     assert session.status_banner().startswith("Project: gen-desk-tools | Mode: gd_tools")
 
 
+@pytest.mark.unit
+def test_init_session_uses_default_project_when_only_root_provided(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify _init_session uses the default project when only --root is supplied."""
+    monkeypatch.setattr("gen_desk_tools.menu.resolve_project_root", lambda **_kw: tmp_path)
+    monkeypatch.setattr(
+        "gen_desk_tools.menu.load_gdt_config",
+        lambda **_kw: {"default_mode": "gd_tools"},
+    )
+    args = build_parser().parse_args(["--root", str(tmp_path)])
+
+    result = _init_session(args)
+
+    assert result is not None
+    session, _cfg, _logger = result
+    assert session.project == "gen-desk"
+    assert session.root == tmp_path
+    assert session.explicit_root is True
+    assert session.common_argv()[:2] == ["--root", str(tmp_path)]
+
+
+@pytest.mark.unit
+def test_init_session_accepts_matching_root_and_project(tmp_path: Path) -> None:
+    """Verify _init_session succeeds when --root matches the registered --project root."""
+    expected_root = tmp_path / "expected_root"
+    expected_root.mkdir()
+    registry = tmp_path / "gen_desk_tools.toml"
+    registry.write_text(
+        f'default_project = "gen-desk"\n\n[projects.gen-desk]\nroot = "{expected_root.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    args = build_parser().parse_args(
+        ["--root", str(expected_root), "--project", "gen-desk", "--config", str(registry)]
+    )
+
+    result = _init_session(args)
+
+    assert result is not None
+    session, _cfg, _logger = result
+    assert session.project == "gen-desk"
+    assert session.root.resolve() == expected_root.resolve()
+
+
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: _safe_input interrupts, _dispatch_cli normalization, and invalid roots.
+# Note: _safe_input interrupts, _dispatch_cli normalization, and bad combos.
 # ==========================================================================
 
 
@@ -216,3 +262,26 @@ def test_run_menu_returns_one_on_invalid_workspace_root(
     bad_args = build_parser().parse_args(["--root", str(tmp_path / "does_not_exist")])
     assert run_menu(bad_args) == 1
     assert "[ERROR] Failed to load GDT configuration" in capsys.readouterr().out
+
+
+@pytest.mark.regression
+def test_init_session_rejects_conflicting_root_and_project(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify _init_session fails when --root conflicts with --project registry root."""
+    expected_root = tmp_path / "expected_root"
+    expected_root.mkdir()
+    registry = tmp_path / "gen_desk_tools.toml"
+    registry.write_text(
+        f'default_project = "gen-desk"\n\n[projects.gen-desk]\nroot = "{expected_root.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    wrong_root = tmp_path / "wrong_root"
+    wrong_root.mkdir()
+    args = build_parser().parse_args(
+        ["--root", str(wrong_root), "--project", "gen-desk", "--config", str(registry)]
+    )
+
+    assert _init_session(args) is None
+    assert "Conflicting --root" in capsys.readouterr().out

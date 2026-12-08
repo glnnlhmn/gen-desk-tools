@@ -5,7 +5,10 @@ Unit, regression, and integration tests for gen_desk_tools.script_importer.intak
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -15,7 +18,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.1+build.4"
+__version__ = "1.0.1+build.6"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -69,7 +72,7 @@ def test_run_intake_copies_verifies_and_deletes_staged_file(
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Empty downloads, missing download dir, skip/clean/overwrite prompts.
+# Note: Empty downloads, missing download dir, skip/clean/overwrite, >10 MB hash.
 # ==========================================================================
 
 
@@ -186,9 +189,22 @@ def test_run_intake_skips_or_cleans_unparseable_and_non_protected_overwrite(
     assert "Purged: no_header.py" in capsys.readouterr().out
 
 
+@pytest.mark.regression
+def test_sha256_file_matches_full_digest_above_ten_megabytes(tmp_path: Path) -> None:
+    """Verify multi-chunk _sha256_file matches full-file SHA-256 for files above 10 MB."""
+    # Rare test (RARE-06): >10 MiB spans 160+ reads of the 65,536-byte buffer.
+    payload = (b"0123456789abcdef" * 64) * 10240 + b"tail-marker"
+    assert len(payload) > 10 * 1024 * 1024
+
+    large_file = tmp_path / "large.bin"
+    large_file.write_bytes(payload)
+
+    assert intake_mod._sha256_file(large_file) == hashlib.sha256(payload).hexdigest()
+
+
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Checksum mismatch, copy error, missing destination, and unlink failure.
+# Note: Checksum mismatch, copy/lock errors, EXDEV relocation, unlink failure.
 # ==========================================================================
 
 
@@ -255,3 +271,79 @@ def test_copy_verify_and_delete_edge_cases(
     monkeypatch.setattr(Path, "unlink", _fail_unlink)
     assert intake_mod._copy_verify_and_delete(src, dst, logger) is True
     assert "[WARN] Relocated" in capsys.readouterr().out
+
+
+@pytest.mark.regression
+def test_copy_verify_and_delete_handles_windows_permission_error_on_copy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify PermissionError during copy fails cleanly and retains staged source."""
+    # Rare test (RARE-01): Windows file-lock contention during copy.
+    logger = logging.getLogger("gsi")
+    src = tmp_path / "locked_src.py"
+    dst = tmp_path / "locked_dst.py"
+    src.write_text("VALUE = 1\n", encoding="utf-8")
+
+    def _raise_permission_error(*_a: Any, **_kw: Any) -> None:
+        raise PermissionError(errno.EACCES, "sharing violation")
+
+    monkeypatch.setattr(intake_mod, "atomic_copy", _raise_permission_error)
+
+    assert intake_mod._copy_verify_and_delete(src, dst, logger) is False
+    assert src.is_file()
+    assert not dst.exists()
+    assert "[ERROR] Failed to copy" in capsys.readouterr().out
+
+
+@pytest.mark.regression
+def test_copy_verify_and_delete_handles_windows_permission_error_on_unlink(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify PermissionError during source cleanup warns after verified copy."""
+    # Rare test (RARE-01): Windows handle lingering on staged file after copy.
+    logger = logging.getLogger("gsi")
+    src = tmp_path / "staged.py"
+    dst = tmp_path / "dest.py"
+    src.write_text("VALUE = 2\n", encoding="utf-8")
+
+    def _fail_permission_unlink(self: Path, *_a: Any, **_kw: Any) -> None:
+        raise PermissionError(errno.EACCES, "locked by sync client")
+
+    monkeypatch.setattr(Path, "unlink", _fail_permission_unlink)
+
+    assert intake_mod._copy_verify_and_delete(src, dst, logger) is True
+    assert dst.read_text(encoding="utf-8") == "VALUE = 2\n"
+    assert src.is_file()
+    assert "[WARN] Relocated" in capsys.readouterr().out
+
+
+@pytest.mark.regression
+def test_copy_verify_and_delete_succeeds_when_cross_drive_replace_raises_exdev(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify cross-drive EXDEV does not block copy-verify-delete relocation."""
+    # Rare test (RARE-02): Cross-device rename raises EXDEV; same-dir atomic replace succeeds.
+    logger = logging.getLogger("gsi")
+    src = tmp_path / "download" / "cross_drive.py"
+    dst = tmp_path / "repo" / "src" / "cross_drive.py"
+    src.parent.mkdir(parents=True)
+    dst.parent.mkdir(parents=True)
+    src.write_text("CROSS_DRIVE = True\n", encoding="utf-8")
+
+    real_replace = os.replace
+
+    def _cross_drive_replace(src_arg: Any, dst_arg: Any) -> None:
+        if Path(src_arg).parent != Path(dst_arg).parent:
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        real_replace(src_arg, dst_arg)
+
+    monkeypatch.setattr(os, "replace", _cross_drive_replace)
+
+    assert intake_mod._copy_verify_and_delete(src, dst, logger) is True
+    assert dst.read_text(encoding="utf-8") == "CROSS_DRIVE = True\n"
+    assert not src.exists()
