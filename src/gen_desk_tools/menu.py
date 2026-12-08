@@ -4,10 +4,10 @@ Layered interactive console menu for GenDesk Tools (gd-menu).
 
 Operational Role:
     Provides a standard-library, crash-proof, layered menu (at most 8 options
-    per screen) allowing operators to configure session options once (target
-    mode, include tests, reports directory, verbose/debug logging, force mode)
-    and invoke any GenDesk Tools utility in-process with consistent logging
-    and debug flag propagation.
+    per screen) allowing operators to configure session options once (active
+    project, target mode, include tests, reports directory, verbose/debug
+    logging, force mode) and invoke any GenDesk Tools utility in-process with
+    consistent multi-project routing, logging, and debug flag propagation.
 
 Classes:
     MenuSession: Mutable session state shared across all menu actions.
@@ -30,9 +30,9 @@ from typing import Any
 
 from gen_desk_tools.backup_mgr import cli as backup_cli
 from gen_desk_tools.core.cli import add_common_args, prompt_int_default
-from gen_desk_tools.core.config import load_gdt_config
+from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import setup_tool_logger
-from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_workspace_root
+from gen_desk_tools.core.workspace import MODE_TARGETS
 from gen_desk_tools.coverage_gaps import cli as gaps_cli
 from gen_desk_tools.metrics import cli as metrics_cli
 from gen_desk_tools.radon_report import cli as radon_cli
@@ -40,7 +40,7 @@ from gen_desk_tools.readme_gen import cli as readme_cli
 from gen_desk_tools.script_importer import cli as gsi_cli
 from gen_desk_tools.structure import cli as structure_cli
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "MenuSession",
@@ -67,6 +67,7 @@ class MenuSession:
     """Mutable session state inherited by every tool invoked from the menu."""
 
     root: Path
+    project: str | None = None
     config_path: Path | None = None
     mode: str = "gd_tools"
     include_tests: bool = False
@@ -77,8 +78,14 @@ class MenuSession:
     prompts: bool = True
 
     def common_argv(self) -> list[str]:
-        """Build common CLI flags propagating root, config, verbose, debug, and prompts."""
-        argv: list[str] = ["--root", str(self.root)]
+        """Build common CLI flags propagating project/root, config, verbose, debug, and prompts.
+
+        Emits --project when an active project is set (avoiding conflicting --root + --project
+        combinations in downstream CLIs), falling back to --root otherwise.
+        """
+        argv: list[str] = (
+            ["--project", self.project] if self.project else ["--root", str(self.root)]
+        )
         if self.config_path is not None:
             argv.extend(["--config", str(self.config_path)])
         if self.verbose:
@@ -91,11 +98,12 @@ class MenuSession:
 
     def status_banner(self) -> str:
         """Return a single-line summary of active session configuration."""
+        proj_prefix = f"Project: {self.project} | " if self.project else ""
         tests_str = "ON" if self.include_tests else "OFF"
         dbg_str = "ON" if self.debug else "OFF"
         verb_str = "ON" if self.verbose else "OFF"
         return (
-            f"Mode: {self.mode} | Tests: {tests_str} | Reports: {self.reports_dir} "
+            f"{proj_prefix}Mode: {self.mode} | Tests: {tests_str} | Reports: {self.reports_dir} "
             f"| Verbose: {verb_str} | Debug: {dbg_str}"
         )
 
@@ -269,31 +277,75 @@ def _menu_backup(session: MenuSession, logger: logging.Logger) -> None:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-5.")
 
 
+def _switch_session_project(
+    session: MenuSession,
+    cfg: dict[str, Any],
+    logger: logging.Logger,
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Prompt for a registered project name and reload root, config, mode, and logger."""
+    current = session.project or "(none)"
+    new_proj = _safe_input(f"Enter project name (e.g. gen-desk, gen-desk-tools) [{current}]: ")
+    if not new_proj:
+        return cfg, logger
+
+    try:
+        new_root = resolve_project_root(
+            root_dir=None,
+            project=new_proj,
+            config_path=session.config_path,
+        )
+        new_cfg = load_gdt_config(
+            root_dir=new_root,
+            config_path=session.config_path,
+            project=new_proj,
+        )
+    except Exception as exc:
+        print(f"[ERROR] Failed to switch project to '{new_proj}': {exc}")
+        return cfg, logger
+
+    session.project = new_proj
+    session.root = new_root
+    session.mode = str(new_cfg.get("default_mode", session.mode))
+    session.reports_dir = Path(str(new_cfg.get("workspace", {}).get("reports_dir", "reports")))
+    new_logger = setup_tool_logger(
+        "gd-menu", session.root, new_cfg, verbose=session.verbose, debug=session.debug
+    )
+    print(f"Switched project to '{new_proj}' ({session.root}).")
+    return new_cfg, new_logger
+
+
+def _prompt_mode_update(session: MenuSession) -> None:
+    """Prompt the operator to update the active subsystem mode."""
+    print(f"Available modes: {', '.join(VALID_MODES)}")
+    new_mode = _safe_input(f"Enter mode [{session.mode}]: ")
+    if new_mode and new_mode in VALID_MODES:
+        session.mode = new_mode
+    elif new_mode:
+        print(f"[ERROR] Invalid mode: '{new_mode}'.")
+
+
 def _menu_configure(
     session: MenuSession,
     cfg: dict[str, Any],
     logger: logging.Logger,
-) -> logging.Logger:
-    """Layer 2D: Configure Session Options submenu (7 options)."""
+) -> tuple[dict[str, Any], logging.Logger]:
+    """Layer 2D: Configure Session Options submenu (8 options)."""
     while True:
+        proj_label = session.project or "(custom root)"
         print("\n--- Configure Session Options ---")
-        print(f"  1. Target Mode        [{session.mode}]")
-        print(f"  2. Include Tests      [{'ON' if session.include_tests else 'OFF'}]")
-        print(f"  3. Reports Directory  [{session.reports_dir}]")
-        print(f"  4. Verbose Output     [{'ON' if session.verbose else 'OFF'}]")
-        print(f"  5. Debug Logging      [{'ON' if session.debug else 'OFF'}]")
-        print(f"  6. Force Mode         [{'ON' if session.force else 'OFF'}]")
+        print(f"  1. Target Mode [{session.mode}]")
+        print(f"  2. Include Tests [{'ON' if session.include_tests else 'OFF'}]")
+        print(f"  3. Reports Directory [{session.reports_dir}]")
+        print(f"  4. Verbose Output [{'ON' if session.verbose else 'OFF'}]")
+        print(f"  5. Debug Logging [{'ON' if session.debug else 'OFF'}]")
+        print(f"  6. Force Mode [{'ON' if session.force else 'OFF'}]")
+        print(f"  7. Target Project [{proj_label}]")
         print("  0. Back")
-        choice = _safe_input("Select [0-6]: ")
+        choice = _safe_input("Select [0-7]: ")
         if choice in (None, "0"):
-            return logger
+            return cfg, logger
         if choice == "1":
-            print(f"Available modes: {', '.join(VALID_MODES)}")
-            new_mode = _safe_input(f"Enter mode [{session.mode}]: ")
-            if new_mode and new_mode in VALID_MODES:
-                session.mode = new_mode
-            elif new_mode:
-                print(f"[ERROR] Invalid mode: '{new_mode}'.")
+            _prompt_mode_update(session)
         elif choice == "2":
             session.include_tests = not session.include_tests
         elif choice == "3":
@@ -312,8 +364,10 @@ def _menu_configure(
             )
         elif choice == "6":
             session.force = not session.force
+        elif choice == "7":
+            cfg, logger = _switch_session_project(session, cfg, logger)
         else:
-            print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-6.")
+            print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-7.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -327,9 +381,9 @@ def build_parser() -> argparse.ArgumentParser:
         "-m",
         "--mode",
         type=str,
-        default="gd_tools",
+        default=None,
         choices=list(VALID_MODES),
-        help="Initial target subsystem mode (default: gd_tools).",
+        help="Initial target subsystem mode (defaults to project default_mode or gd_tools).",
     )
     parser.add_argument(
         "--reports-dir",
@@ -343,8 +397,12 @@ def build_parser() -> argparse.ArgumentParser:
 def run_menu(args: argparse.Namespace) -> int:
     """Initialize session state, configure logging, and run the layered menu loop."""
     try:
-        root = resolve_workspace_root(cfg_root=args.root)
-        cfg = load_gdt_config(root_dir=root, config_path=args.config)
+        root = resolve_project_root(
+            root_dir=args.root,
+            project=args.project,
+            config_path=args.config,
+        )
+        cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}")
         return 1
@@ -354,10 +412,12 @@ def run_menu(args: argparse.Namespace) -> int:
         if args.reports_dir is not None
         else Path(str(cfg.get("workspace", {}).get("reports_dir", "reports")))
     )
+    mode = str(args.mode) if args.mode else str(cfg.get("default_mode", "gd_tools"))
     session = MenuSession(
         root=root,
+        project=args.project,
         config_path=args.config,
-        mode=args.mode,
+        mode=mode,
         reports_dir=reports_dir,
         verbose=bool(args.verbose),
         debug=bool(args.debug),
@@ -384,10 +444,11 @@ def run_menu(args: argparse.Namespace) -> int:
         elif choice == "3":
             _menu_backup(session, logger)
         elif choice == "4":
-            logger = _menu_configure(session, cfg, logger)
+            cfg, logger = _menu_configure(session, cfg, logger)
         elif choice == "5":
+            print(f"Active Project: {session.project or '(custom root)'}")
             print(f"Workspace Root: {session.root}")
-            print(f"Active Config:  {session.status_banner()}")
+            print(f"Active Config: {session.status_banner()}")
         else:
             print(f"[ERROR] Invalid selection: '{choice}'. Choose 0-5.")
 
