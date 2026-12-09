@@ -1,5 +1,5 @@
 # Path: G:/My Drive/gen-desk-tools/config/readme_gen.toml
-# Auto-synced by gen_desk_tools.readme_gen (gdrm --sync-manifest).
+# Auto-synced by gen_desk_tools.readme_gen (gd-readme --sync-manifest).
 
 [[packages]]
 path = "src/gen_desk_tools"
@@ -27,6 +27,13 @@ path = "src/gen_desk_tools/coverage_gaps"
 title = "Package Documentation (src/gen_desk_tools/coverage_gaps)"
 role = "GenDesk Coverage Gaps package (gaps)."
 test_path = "tests/test_gen_desk_tools/test_coverage_gaps"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk_tools/menu"
+title = "Package Documentation (src/gen_desk_tools/menu)"
+role = "Public package facade for the GenDesk Tools layered interactive menu (gd-menu)."
+test_path = "tests/test_gen_desk_tools/test_menu"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
 
 [[packages]]
