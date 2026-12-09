@@ -25,7 +25,7 @@ from gen_desk_tools.menu import (
 from gen_desk_tools.menu.handlers import _dispatch_cli, _safe_input
 from gen_desk_tools.menu.session import _init_session
 
-__version__ = "1.0.2+build.3"
+__version__ = "1.1.0+build.1"
 
 
 def _make_system_exit(code: Any) -> Callable[[list[str] | None], None]:

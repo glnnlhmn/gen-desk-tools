@@ -35,7 +35,7 @@ from gen_desk_tools.core.config import (
 from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MODE_TARGETS
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "VALID_MODES",

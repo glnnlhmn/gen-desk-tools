@@ -1,58 +1,87 @@
 <!-- Path: README.md -->
+
 # GenDesk Tools (`gen-desk-tools`)
+
 [![CI Quality Gates](https://github.com/glnnlhmn/gen-desk-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/glnnlhmn/gen-desk-tools/actions/workflows/ci.yml)
-Modular Python 3.13 developer and workstation automation suite supporting multi-project workflows (`gen-desk`, `gen-desk-tools`, and registered repositories) via a unified `gen_desk_tools.toml` registry.
 
-## Development Approach & Authorship
-
-This repository was built using an **AI-assisted engineering workflow**:
-- **Human Project Manager (Design, Workflow & Quality Authority):** Defined the product vision, multi-project architecture, CLI contracts, Git/PR workflow, strict testing standards, and quantitative quality gates.
-- **AI Collaborator (Implementation):** Generated the majority of the Python source code, refactoring passes, and test suites under human review, direction, and verification.
-
-Every module and test suite is held to the same automated verification gates before merge.
+Modular Python 3.13 developer and workstation automation suite supporting multi-project workflows (`gen-desk`, `gen-desk-tools`, and registered repositories) through a shared `gen_desk_tools.toml` registry. Changes are detailed here: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## CLI Entrypoints
 
 | Command | Subpackage | Purpose |
-|:------------------|:---------------------------------|:----------------------------------------------------------------------|
-| `gd-menu` | `gen_desk_tools.menu` | Layered interactive console menu with shared session state |
-| `gd-import` (`gsi`) | `gen_desk_tools.script_importer` | Header-routed file intake with copy-verify-delete and Safe Backups |
-| `gd-backup` | `gen_desk_tools.backup_mgr` | Safe Backup creation, 4-section audit, retention pruning, and restore |
-| `gd-metrics` | `gen_desk_tools.metrics` | Full telemetry pipeline (Radon, pytest, mypy, Ruff, hygiene, imports) |
-| `gd-radon` | `gen_desk_tools.radon_report` | Combined Radon CC/MI/RAW complexity and maintainability reports |
-| `gd-struct` | `gen_desk_tools.structure` | Scoped workspace directory structure reports |
-| `gd-readme` | `gen_desk_tools.readme_gen` | AST-driven package `README.md` generator with hash idempotency |
-| `gd-gaps` | `gen_desk_tools.coverage_gaps` | Context extractor for `pytest-cov` missing lines and branches |
+| :--- | :--- | :--- |
+| `gd-backup` | `backup_mgr` | Safe Backup snapshots, 4-section status audit, pruning, and restore |
+| `gd-gaps` | `coverage_gaps` | Context extractor for `pytest-cov` missing lines and branches |
+| `gd-import` (`gsi`) | `script_importer` | Header-routed file intake with copy-verify-delete and Safe Backups |
+| `gd-menu` | `menu` | Layered interactive console menu with shared session state |
+| `gd-metrics` | `metrics` | Full telemetry pipeline (Radon, `pytest-cov`, `mypy`, Ruff, hygiene, imports) |
+| `gd-radon` | `radon_report` | Combined Radon CC, MI, and RAW complexity and maintainability reports |
+| `gd-readme` | `readme_gen` | AST-driven package documentation generator with hash idempotency |
+| `gd-struct` | `structure` | Scoped workspace directory structure reports |
 
 ---
 
-## Subpackage Documentation
+## Quick Start
 
-All subpackage `README.md` files are generated and kept in sync via `gd-readme`:
+Install in editable mode and start with the interactive menu or a single command:
 
-- [Package Root (`src/gen_desk_tools`)](src/gen_desk_tools/README.md)
-- [Core Primitives (`src/gen_desk_tools/core`)](src/gen_desk_tools/core/README.md)
-- [Backup Manager (`src/gen_desk_tools/backup_mgr`)](src/gen_desk_tools/backup_mgr/README.md)
-- [Coverage Gaps (`src/gen_desk_tools/coverage_gaps`)](src/gen_desk_tools/coverage_gaps/README.md)
-- [Metrics Pipeline (`src/gen_desk_tools/metrics`)](src/gen_desk_tools/metrics/README.md)
-- [Radon Report (`src/gen_desk_tools/radon_report`)](src/gen_desk_tools/radon_report/README.md)
-- [README Generator (`src/gen_desk_tools/readme_gen`)](src/gen_desk_tools/readme_gen/README.md)
-- [Script Importer (`src/gen_desk_tools/script_importer`)](src/gen_desk_tools/script_importer/README.md)
-- [Structure Reporter (`src/gen_desk_tools/structure`)](src/gen_desk_tools/structure/README.md)
+```bash
+pip install --no-build-isolation --no-deps -e .
+gd-menu
+gd-import --project gen-desk-tools -v
+gd-metrics --project gen-desk-tools --no-sheets
+```
 
 ---
 
-## Code Quality Summary (`v1.0.2`)
+## Documentation Index
 
-| Gate / Metric | Status |
-|:--------------------------------|:------------------------------------------------------------------------------------------------|
-| **Statement & Branch Coverage** | **100.00%** (`pytest --cov=gen_desk_tools --cov-branch`) |
-| **Cyclomatic Complexity** | **0 Grade C+ functions** (`radon cc src/gen_desk_tools -n C -s`) |
-| **Linting & Formatting** | **0 errors** (`ruff check` / `ruff format`) |
-| **Static Type Checking** | **0 errors** (`mypy src/gen_desk_tools tests/test_gen_desk_tools`) |
+Guides and project notes live in `docs/` (with the changelog at the repository root):
+
+| Guide | What It Covers |
+| :--- | :--- |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Three-tier boundaries, registry routing, and cross-tool data flow |
+| [CHANGELOG](CHANGELOG.md) | Release-by-release history across versions, including adding the changelog |
+| [CLI_REFERENCE](docs/CLI_REFERENCE.md) | Commands, shared flags, verbosity rules, and timestamped reports |
+| [CODE_QUALITY](docs/CODE_QUALITY.md) | Quality gates, layer rules, rare-edge test cases, and release discipline |
+| [PROJECT_HISTORY](docs/PROJECT_HISTORY.md) | Background on why the tools were built and how AI and PM guardrails work together |
+| [RELEASE_CHECKLIST](docs/RELEASE_CHECKLIST.md) | Release verification steps, version alignment, and tagging checklist |
+| [TESTING_AND_SKILLS_GUIDE](docs/TESTING_AND_SKILLS_GUIDE.md) | Test suite layout, shared fixtures, Hypothesis tests, and AI skill guardrails |
+| [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Fixes for missing scripts, file locks, skipped intake files, and config errors |
+| [WORKFLOW_AND_GIT_PRACTICES](docs/WORKFLOW_AND_GIT_PRACTICES.md) | Issue-to-PR flow, Conventional Commits, build tags, and Drive hygiene |
+
+---
+
+## Package Index
+
+Subpackage guides live under `src/gen_desk_tools/` and are kept in sync with `gd-readme`:
+
+| Package | Role |
+| :--- | :--- |
+| [backup_mgr](src/gen_desk_tools/backup_mgr/README.md) | Safe Backup snapshots, 4-section status audits, pruning, and restoration |
+| [core](src/gen_desk_tools/core/README.md) | Config loading, project root resolution, Safe Backups, CLI flags, logging, and workspace paths |
+| [coverage_gaps](src/gen_desk_tools/coverage_gaps/README.md) | Line-numbered source context extraction for missing coverage lines and branches |
+| [gen_desk_tools](src/gen_desk_tools/README.md) | Top-level package overview and shared module entrypoints |
+| [menu](src/gen_desk_tools/menu/README.md) | Layered interactive console menu (`cli`, `actions`, `display`, `state`, `runners`) |
+| [metrics](src/gen_desk_tools/metrics/README.md) | Telemetry orchestration across Radon, coverage, types, linting, hygiene, and imports |
+| [radon_report](src/gen_desk_tools/radon_report/README.md) | Combined Radon cyclomatic complexity, maintainability, and raw metrics reports |
+| [readme_gen](src/gen_desk_tools/readme_gen/README.md) | AST-driven package documentation rendering and manifest synchronization |
+| [script_importer](src/gen_desk_tools/script_importer/README.md) | Header-routed file intake with copy-verify-delete and protected backups |
+| [structure](src/gen_desk_tools/structure/README.md) | Workspace directory and Git-tracked file tree reporting |
+
+---
+
+## Quality Gates (`v1.1.0`)
+
+Automated checks run locally and in GitHub Actions CI:
+
+| Gate | Requirement |
+| :--- | :--- |
+| **Statement & Branch Coverage** | **100.00%** across `src/gen_desk_tools` |
+| **Cyclomatic Complexity** | **0 Grade C+ blocks** (`CC <= 10`) |
+| **Documentation Density** | **>= 20%** combined comments and docstrings relative to SLOC |
+| **Lint & Formatting** | **0 errors** (`ruff check` and `ruff format --check`) |
+| **Static Type Safety** | **0 errors** (`mypy`) |
 | **Layer & Hygiene Checks** | **0 boundary or hygiene violations** (`gd-metrics`) |
-| **Property & Rare-Edge Tests** | Active Hypothesis suites + Windows lock, `EXDEV`, UTF-8 BOM/CRLF, and `>10 MB` SHA-256 coverage |
-
-For the full quality methodology, architectural layer rules, and milestone hardening log, see [Code Quality & Engineering Standards](docs/CODE_QUALITY.md).

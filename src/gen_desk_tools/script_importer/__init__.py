@@ -13,7 +13,7 @@ from gen_desk_tools.script_importer.cli import build_parser, main
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "build_parser",

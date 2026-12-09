@@ -20,7 +20,7 @@ from gen_desk_tools.core.cli import (
     prompt_yes_no,
 )
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Composable Argument Registration

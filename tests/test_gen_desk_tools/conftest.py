@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 _TOOL_LOGGER_NAMES: tuple[str, ...] = (
     "gsi",

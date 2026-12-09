@@ -14,7 +14,7 @@ build-backend = "setuptools.build_meta"
 # ------------------------------------------------------------------------------
 [project]
 name = "gen-desk-tools"
-version = "1.0.2"
+version = "1.1.0"
 description = "Modular developer and workstation automation suite for Genealogy Workspace."
 readme = "README.md"
 requires-python = ">=3.13"

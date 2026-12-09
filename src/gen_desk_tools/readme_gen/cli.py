@@ -20,7 +20,7 @@ import sys
 from gen_desk_tools.core.cli import add_common_args, add_safety_args
 from gen_desk_tools.readme_gen.generator import run
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "build_parser",

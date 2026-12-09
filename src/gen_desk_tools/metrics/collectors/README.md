@@ -13,18 +13,18 @@ Telemetry collectors for Radon, pytest coverage, AST analysis, mypy, and Ruff.
 
 | Module                  | Version         | Canonical Description                                                                   |
 | :---------------------- | :-------------- | :-------------------------------------------------------------------------------------- |
-| `_pytest_ast.py`        | `1.0.2+build.1` | AST parsing, fixture extraction, and test discovery helpers for pytest_analyzer.        |
-| `coverage_collector.py` | `1.0.2+build.1` | Pytest branch and statement coverage collector for gd_metrics.                          |
-| `hygiene_collector.py`  | `1.0.2+build.1` | AST-based module hygiene collector for header, PEP 440 version, and test parity checks. |
-| `import_collector.py`   | `1.0.2+build.1` | AST-based import dependency graph and architectural boundary violation collector.       |
-| `mypy_collector.py`     | `1.0.2+build.1` | Subprocess collector for mypy static type-check diagnostics.                            |
-| `pytest_analyzer.py`    | `1.0.2+build.1` | AST-based pytest suite analyzer for conftest mapping, fixture reuse, and markers.       |
-| `radon_collector.py`    | `1.0.2+build.1` | Radon static metrics collector (raw, cyclomatic complexity, maintainability).           |
-| `ruff_collector.py`     | `1.0.2+build.1` | Subprocess collector for Ruff JSON lint diagnostics.                                    |
+| `_pytest_ast.py`        | `1.1.0+build.1` | AST parsing, fixture extraction, and test discovery helpers for pytest_analyzer.        |
+| `coverage_collector.py` | `1.1.0+build.1` | Pytest branch and statement coverage collector for gd_metrics.                          |
+| `hygiene_collector.py`  | `1.1.0+build.1` | AST-based module hygiene collector for header, PEP 440 version, and test parity checks. |
+| `import_collector.py`   | `1.1.0+build.1` | AST-based import dependency graph and architectural boundary violation collector.       |
+| `mypy_collector.py`     | `1.1.0+build.1` | Subprocess collector for mypy static type-check diagnostics.                            |
+| `pytest_analyzer.py`    | `1.1.0+build.1` | AST-based pytest suite analyzer for conftest mapping, fixture reuse, and markers.       |
+| `radon_collector.py`    | `1.1.0+build.1` | Radon static metrics collector (raw, cyclomatic complexity, maintainability).           |
+| `ruff_collector.py`     | `1.1.0+build.1` | Subprocess collector for Ruff JSON lint diagnostics.                                    |
 
 ## Public Exports & Consumption Contract
 Exports: `BatchRadonRollup`, `ComplexityHotspot`, `ConftestFixtureRecord`, `CoverageRunResult`, `FileCoverageMetrics`, `FileMarkerSummary`, `FileRadonMetrics`, `ImportEdgeRecord`, `ModuleHygieneRecord`, `MypyDiagnostic`, `MypyRunResult`, `PytestSuiteAnalysis`, `RuffDiagnostic`, `RuffRunResult`, `__version__`, `analyze_file_radon`, `analyze_pytest_suite`, `collect_hygiene_metrics`, `collect_import_graph`, `collect_radon_metrics`, `discover_batch_files`, `format_missing_lines`, `parse_coverage_json`, `parse_mypy_output`, `parse_ruff_json`, `run_mypy_check`, `run_pytest_coverage`, `run_ruff_check`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 909e17b7d01e949d -->
+<!-- gdrm-hash: ce32b6d75f19b69e -->

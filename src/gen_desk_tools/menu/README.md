@@ -13,13 +13,13 @@ Public package facade for the GenDesk Tools layered interactive menu (gd-menu).
 
 | Module        | Version         | Canonical Description                                                         |
 | :------------ | :-------------- | :---------------------------------------------------------------------------- |
-| `cli.py`      | `1.0.2+build.1` | CLI parser, Layer 1 main menu loop, and entrypoint for gd-menu.               |
-| `handlers.py` | `1.0.2+build.1` | Interactive console input, in-process CLI dispatch, and Layer 2 submenus.     |
-| `session.py`  | `1.0.2+build.1` | Session state model, configuration loading, and logger lifecycle for gd-menu. |
+| `cli.py`      | `1.1.0+build.1` | CLI parser, Layer 1 main menu loop, and entrypoint for gd-menu.               |
+| `handlers.py` | `1.1.0+build.1` | Interactive console input, in-process CLI dispatch, and Layer 2 submenus.     |
+| `session.py`  | `1.1.0+build.1` | Session state model, configuration loading, and logger lifecycle for gd-menu. |
 
 ## Public Exports & Consumption Contract
 Exports: `VALID_MODES`, `MenuSession`, `build_parser`, `main`, `run_menu`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: c40ad09be06cfc9e -->
+<!-- gdrm-hash: d9a9dd8777b81761 -->

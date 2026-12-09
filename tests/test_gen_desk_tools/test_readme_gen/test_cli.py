@@ -17,7 +17,7 @@ import pytest
 from gen_desk_tools.readme_gen import cli
 from gen_desk_tools.readme_gen.generator import run as run_readme_gen
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 
 def _close_gd_readme_logger() -> None:

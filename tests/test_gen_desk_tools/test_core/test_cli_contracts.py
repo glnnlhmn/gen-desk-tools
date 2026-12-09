@@ -32,7 +32,7 @@ from gen_desk_tools.readme_gen.cli import build_parser as readme_parser
 from gen_desk_tools.script_importer.cli import build_parser as import_parser
 from gen_desk_tools.structure.cli import build_parser as structure_parser
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 _CLI_PARSERS: tuple[tuple[str, Callable[[], argparse.ArgumentParser]], ...] = (
     ("gd-menu", menu_parser),

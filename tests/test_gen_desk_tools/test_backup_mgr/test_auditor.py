@@ -21,7 +21,7 @@ from gen_desk_tools.backup_mgr.auditor import (
 )
 from gen_desk_tools.core.config import load_gdt_config
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints

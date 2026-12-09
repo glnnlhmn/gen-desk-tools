@@ -18,7 +18,7 @@ from gen_desk_tools.core.config import (
     resolve_project_root,
 )
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
