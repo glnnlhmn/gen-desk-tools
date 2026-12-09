@@ -1,0 +1,5 @@
+# <type>(<scope>): <short imperative summary>
+# Types: feat | fix | refactor | ci | docs | test | chore | release
+#
+# - Bullet 1: what changed and why
+# - Bullet 2: verification or issue reference (Refs #)

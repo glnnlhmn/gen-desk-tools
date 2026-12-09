@@ -1,0 +1,32 @@
+name: Bug Report
+description: Report a defect, regression, or unexpected CLI/runtime behavior
+labels: ["bug"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is broken or behaving unexpectedly?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: How does this affect users, tests, or workflows?
+    validations:
+      required: true
+  - type: textarea
+    id: target_area
+    attributes:
+      label: Target Area
+      description: Affected modules, commands, or files.
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Checklist of conditions required to close this issue.
+      value: |
+        - [ ]
+    validations:
+      required: true
