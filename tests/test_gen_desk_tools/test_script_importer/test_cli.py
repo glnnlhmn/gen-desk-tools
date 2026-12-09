@@ -33,7 +33,6 @@ def test_build_parser_parses_force_clean_and_common_flags() -> None:
         [
             "-f",
             "-c",
-            "-v",
             "--debug",
             "--config",
             "custom.toml",
@@ -46,7 +45,6 @@ def test_build_parser_parses_force_clean_and_common_flags() -> None:
 
     assert args.force is True
     assert args.clean is True
-    assert args.verbose is True
     assert args.debug is True
     assert args.config == Path("custom.toml")
     assert args.root == Path("/repo")

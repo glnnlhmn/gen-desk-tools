@@ -308,7 +308,6 @@ def test_cli_main_emits_info_verbose_and_debug_log_records(
                 "--no-pytest",
                 "--no-mypy",
                 "--no-ruff",
-                "-v",
                 "--debug",
             ]
         )

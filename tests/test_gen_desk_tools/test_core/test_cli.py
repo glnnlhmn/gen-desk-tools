@@ -6,32 +6,117 @@ Unit and regression tests for gen_desk_tools.core.cli.
 from __future__ import annotations
 
 import argparse
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import pytest
 
-from gen_desk_tools.core.cli import add_common_args, prompt_int_default, prompt_yes_no
+from gen_desk_tools.core import cli as core_cli
+from gen_desk_tools.core.cli import (
+    add_common_args,
+    add_safety_args,
+    add_scope_args,
+    prompt_int_default,
+    prompt_yes_no,
+)
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
-# GROUP 1: Smoke & Common Argument Registration
-# Note: Standard GDT CLI flags (-v, --debug, --config, --root, --prompts).
+# GROUP 1: Smoke & Composable Argument Registration
+# Note: Universal flags, verbosity mutual exclusion, --version, opt-in groups.
 # ==========================================================================
 
 
 @pytest.mark.smoke
 @pytest.mark.unit
-def test_add_common_args_registers_standard_gdt_flags() -> None:
-    """Verify add_common_args registers verbose, debug, config, root, and prompts flags."""
+def test_add_common_args_registers_universal_gdt_flags() -> None:
+    """Verify add_common_args registers universal flags and omits legacy --prompts."""
     parser = add_common_args(argparse.ArgumentParser(prog="demo"))
-    args = parser.parse_args(["-v", "--debug", "--config", "cfg.toml", "--root", "ws", "--prompts"])
+    args = parser.parse_args(
+        ["-v", "--config", "cfg.toml", "--root", "ws", "--project", "gen-desk"]
+    )
 
     assert args.verbose is True
-    assert args.debug is True
+    assert args.quiet is False
+    assert args.debug is False
     assert args.config == Path("cfg.toml")
     assert args.root == Path("ws")
-    assert args.prompts is True
+    assert args.project == "gen-desk"
+    assert not hasattr(args, "prompts")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "conflict_argv",
+    [
+        ["-q", "-v"],
+        ["-q", "--debug"],
+        ["-v", "--debug"],
+    ],
+)
+def test_add_common_args_enforces_verbosity_mutual_exclusion(
+    conflict_argv: list[str],
+) -> None:
+    """Verify -q/--quiet, -v/--verbose, and --debug cannot be combined."""
+    parser = add_common_args(argparse.ArgumentParser(prog="demo"))
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(conflict_argv)
+    assert exc_info.value.code == 2
+
+
+@pytest.mark.unit
+def test_add_common_args_version_prints_distribution_and_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify --version prints installed package version and falls back cleanly."""
+    parser = add_common_args(argparse.ArgumentParser(prog="demo"))
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(["--version"])
+    assert exc_info.value.code == 0
+    assert "demo " in capsys.readouterr().out
+
+    def _missing(_: str) -> str:
+        raise PackageNotFoundError("gen-desk-tools")
+
+    monkeypatch.setattr(core_cli, "_dist_version", _missing)
+    fallback_parser = add_common_args(argparse.ArgumentParser(prog="demo"))
+    with pytest.raises(SystemExit) as fallback_exc:
+        fallback_parser.parse_args(["--version"])
+    assert fallback_exc.value.code == 0
+    assert core_cli.__version__ in capsys.readouterr().out
+
+
+@pytest.mark.unit
+def test_add_scope_args_registers_scope_and_optional_include_tests() -> None:
+    """Verify add_scope_args supports choices, defaults, and optional --include-tests."""
+    parser = add_scope_args(
+        argparse.ArgumentParser(prog="demo"),
+        choices=["gda", "all"],
+        default="gda",
+        include_tests=True,
+    )
+    args = parser.parse_args(["--scope", "all", "--include-tests"])
+    assert args.scope == "all"
+    assert args.include_tests is True
+
+    no_tests_parser = add_scope_args(
+        argparse.ArgumentParser(prog="demo"),
+        include_tests=False,
+    )
+    no_tests_args = no_tests_parser.parse_args(["--scope", "core"])
+    assert no_tests_args.scope == "core"
+    assert not hasattr(no_tests_args, "include_tests")
+
+
+@pytest.mark.unit
+def test_add_safety_args_registers_force_and_no_prompts() -> None:
+    """Verify add_safety_args registers -f/--force and --no-prompts."""
+    parser = add_safety_args(argparse.ArgumentParser(prog="demo"))
+    args = parser.parse_args(["-f", "--no-prompts"])
+    assert args.force is True
+    assert args.no_prompts is True
 
 
 # ==========================================================================

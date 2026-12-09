@@ -6,7 +6,7 @@ Operational Role:
     Registers the custom VERBOSE (15) logging level and configures a persistent
     appending UTF-8 file handler under the configured logs_dir (in-root or
     out-of-root) alongside a stdout stream handler whose verbosity responds to
-    -v/--verbose and --debug flags.
+    -v/--verbose, -q/--quiet, and --debug flags.
 
 Constants:
     VERBOSE: Custom logging level (15) sitting between DEBUG (10) and INFO (20).
@@ -24,7 +24,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_operational_dir
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "VERBOSE",
@@ -42,6 +42,7 @@ def setup_tool_logger(
     *,
     verbose: bool = False,
     debug: bool = False,
+    quiet: bool = False,
 ) -> logging.Logger:
     """Configure a dual-handler logger routing to <logs_dir>/<name>.log and stdout.
 
@@ -54,6 +55,7 @@ def setup_tool_logger(
         cfg: Merged GDT configuration dictionary.
         verbose: Lower stdout threshold to VERBOSE (15).
         debug: Lower both file and stdout thresholds to DEBUG (10).
+        quiet: Silence the stdout handler completely while preserving file logging.
 
     Returns:
         Configured logging.Logger instance with file and stdout handlers.
@@ -71,7 +73,9 @@ def setup_tool_logger(
     configured_level: int = logging.getLevelNamesMapping().get(level_name, logging.INFO)
     file_level = logging.DEBUG if debug else configured_level
 
-    if debug:
+    if quiet:
+        console_level = logging.CRITICAL + 10
+    elif debug:
         console_level = logging.DEBUG
     elif verbose:
         console_level = VERBOSE
