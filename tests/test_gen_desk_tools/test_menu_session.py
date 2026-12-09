@@ -18,15 +18,14 @@ import pytest
 
 from gen_desk_tools.menu import (
     MenuSession,
-    _dispatch_cli,
-    _init_session,
-    _safe_input,
     build_parser,
     main,
     run_menu,
 )
+from gen_desk_tools.menu.handlers import _dispatch_cli, _safe_input
+from gen_desk_tools.menu.session import _init_session
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.0.2+build.3"
 
 
 def _make_system_exit(code: Any) -> Callable[[list[str] | None], None]:
@@ -45,7 +44,7 @@ def _raise_runtime_error(_: list[str] | None) -> None:
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
-# Note: Menu startup, clean exit, and python -m gen_desk_tools execution.
+# Note: Menu startup, clean exit, and python -m gen_desk_tools(.menu) execution.
 # ==========================================================================
 
 
@@ -86,21 +85,22 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify main() and python -m gen_desk_tools exit cleanly with code 0."""
+    """Verify main(), python -m gen_desk_tools, and python -m gen_desk_tools.menu exit 0."""
     monkeypatch.setattr("builtins.input", lambda _: "0")
     with pytest.raises(SystemExit) as exc_info:
         main(["--root", str(tmp_path)])
     assert exc_info.value.code == 0
 
-    with (
-        patch("sys.argv", ["gd-menu", "--root", str(tmp_path)]),
-        pytest.raises(SystemExit) as mod_exc,
-    ):
-        runpy.run_module("gen_desk_tools.__main__", run_name="__main__")
-    assert mod_exc.value.code == 0
+    for mod_name in ("gen_desk_tools.__main__", "gen_desk_tools.menu.__main__"):
+        with (
+            patch("sys.argv", ["gd-menu", "--root", str(tmp_path)]),
+            pytest.raises(SystemExit) as mod_exc,
+        ):
+            runpy.run_module(mod_name, run_name="__main__")
+        assert mod_exc.value.code == 0
 
-    mod = importlib.import_module("gen_desk_tools.__main__")
-    assert mod.__name__ == "gen_desk_tools.__main__"
+        mod = importlib.import_module(mod_name)
+        assert mod.__name__ == mod_name
 
 
 # ==========================================================================
@@ -162,9 +162,9 @@ def test_init_session_uses_default_project_when_only_root_provided(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify _init_session uses the default project when only --root is supplied."""
-    monkeypatch.setattr("gen_desk_tools.menu.resolve_project_root", lambda **_kw: tmp_path)
+    monkeypatch.setattr("gen_desk_tools.menu.session.resolve_project_root", lambda **_kw: tmp_path)
     monkeypatch.setattr(
-        "gen_desk_tools.menu.load_gdt_config",
+        "gen_desk_tools.menu.session.load_gdt_config",
         lambda **_kw: {"default_mode": "gd_tools"},
     )
     args = build_parser().parse_args(["--root", str(tmp_path)])
@@ -186,7 +186,9 @@ def test_init_session_accepts_matching_root_and_project(tmp_path: Path) -> None:
     expected_root.mkdir()
     registry = tmp_path / "gen_desk_tools.toml"
     registry.write_text(
-        f'default_project = "gen-desk"\n\n[projects.gen-desk]\nroot = "{expected_root.as_posix()}"\n',
+        'default_project = "gen-desk"\n\n'
+        "[projects.gen-desk]\n"
+        f'root = "{expected_root.as_posix()}"\n',
         encoding="utf-8",
     )
     args = build_parser().parse_args(
@@ -296,7 +298,9 @@ def test_init_session_rejects_conflicting_root_and_project(
     expected_root.mkdir()
     registry = tmp_path / "gen_desk_tools.toml"
     registry.write_text(
-        f'default_project = "gen-desk"\n\n[projects.gen-desk]\nroot = "{expected_root.as_posix()}"\n',
+        'default_project = "gen-desk"\n\n'
+        "[projects.gen-desk]\n"
+        f'root = "{expected_root.as_posix()}"\n',
         encoding="utf-8",
     )
     wrong_root = tmp_path / "wrong_root"

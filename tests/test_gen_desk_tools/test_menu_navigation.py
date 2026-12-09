@@ -14,7 +14,7 @@ import pytest
 
 from gen_desk_tools.menu import build_parser, run_menu
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.0.2+build.3"
 
 
 # ==========================================================================
@@ -66,9 +66,9 @@ def test_menu_quality_dispatches_all_tools_with_scope_and_handles_gaps_prompts(
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
 
     with (
-        patch("gen_desk_tools.menu.radon_cli.main", return_value=0) as mock_radon,
-        patch("gen_desk_tools.menu.structure_cli.main", return_value=0) as mock_struct,
-        patch("gen_desk_tools.menu.metrics_cli.main", return_value=0) as mock_metrics,
+        patch("gen_desk_tools.menu.handlers.radon_cli.main", return_value=0) as mock_radon,
+        patch("gen_desk_tools.menu.handlers.structure_cli.main", return_value=0) as mock_struct,
+        patch("gen_desk_tools.menu.handlers.metrics_cli.main", return_value=0) as mock_metrics,
     ):
         args = build_parser().parse_args(["--root", str(tmp_path)])
         assert run_menu(args) == 0
@@ -102,8 +102,8 @@ def test_menu_intake_docs_dispatches_gd_import_and_gd_readme_with_scope(
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
 
     with (
-        patch("gen_desk_tools.menu.gsi_cli.main", return_value=0) as mock_gsi,
-        patch("gen_desk_tools.menu.readme_cli.main", return_value=0) as mock_gdrm,
+        patch("gen_desk_tools.menu.handlers.gsi_cli.main", return_value=0) as mock_gsi,
+        patch("gen_desk_tools.menu.handlers.readme_cli.main", return_value=0) as mock_gdrm,
     ):
         args = build_parser().parse_args(["--root", str(tmp_path)])
         assert run_menu(args) == 0
@@ -150,7 +150,7 @@ def test_menu_backup_dispatches_all_gd_backup_actions_and_validates_paths(
     )
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
 
-    with patch("gen_desk_tools.menu.backup_cli.main", return_value=0) as mock_gdb:
+    with patch("gen_desk_tools.menu.handlers.backup_cli.main", return_value=0) as mock_gdb:
         args = build_parser().parse_args(["--root", str(tmp_path)])
         assert run_menu(args) == 0
 
