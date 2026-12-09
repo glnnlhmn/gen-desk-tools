@@ -1,0 +1,32 @@
+name: Enhancement
+description: Propose a new feature, CLI improvement, or workflow capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What gap or limitation exists today?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Why does solving this matter?
+    validations:
+      required: true
+  - type: textarea
+    id: target_area
+    attributes:
+      label: Target Area
+      description: Affected modules, commands, or files.
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Checklist of conditions required to close this issue.
+      value: |
+        - [ ]
+    validations:
+      required: true

@@ -1,0 +1,32 @@
+name: Tech Debt / Refactor
+description: Track maintainability, complexity, documentation, or test-hygiene debt
+labels: ["tech-debt"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What technical debt, complexity hotspot, or hygiene gap exists?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: What maintainability, reliability, or readability risk does this create?
+    validations:
+      required: true
+  - type: textarea
+    id: target_area
+    attributes:
+      label: Target Area
+      description: Affected modules, tests, or config files.
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Checklist of measurable verification gates.
+      value: |
+        - [ ]
+    validations:
+      required: true
