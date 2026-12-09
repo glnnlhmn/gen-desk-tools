@@ -6,6 +6,7 @@ Unit, regression, and integration tests for gen_desk_tools.radon_report.cli.
 from __future__ import annotations
 
 import importlib
+import re
 import runpy
 from pathlib import Path
 from unittest.mock import patch
@@ -14,7 +15,7 @@ import pytest
 
 from gen_desk_tools.radon_report.cli import build_parser, main, run
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -34,19 +35,21 @@ def test_main_executes_default_mode_and_exits_zero(
     (pkg / "mod.py").write_text("VALUE = 42\n", encoding="utf-8")
 
     with pytest.raises(SystemExit) as exc_info:
-        main(["--root", str(tmp_path), "--reports-dir", "gtemp", "-o", "cli_radon.txt"])
+        main(["--root", str(tmp_path)])
 
     assert exc_info.value.code == 0
     captured = capsys.readouterr()
     assert "Radon report written to" in captured.out
-    assert (tmp_path / "gtemp" / "cli_radon.txt").is_file()
+    reports = list((tmp_path / "reports").glob("gd-radon_gd_tools_*.txt"))
+    assert len(reports) == 1
+    assert re.match(r"^gd-radon_gd_tools_\d{8}_\d{6}\.txt$", reports[0].name)
 
 
 @pytest.mark.integration
 def test_module_entrypoint_invokes_cli_main(tmp_path: Path) -> None:
     """Verify python -m gen_desk_tools.radon_report delegates to cli.main()."""
     with (
-        patch("sys.argv", ["gdradon", "--root", str(tmp_path), "--reports-dir", "gtemp"]),
+        patch("sys.argv", ["gd-radon", "--root", str(tmp_path), "-q"]),
         pytest.raises(SystemExit) as exc_info,
     ):
         runpy.run_module("gen_desk_tools.radon_report.__main__", run_name="__main__")
@@ -55,45 +58,49 @@ def test_module_entrypoint_invokes_cli_main(tmp_path: Path) -> None:
 
 # ==========================================================================
 # GROUP 2: Argument Parsing, Project/Scope Routing & Error Branches
-# Note: Parametrized scope/test flags, --project routing, and failure paths.
+# Note: Parametrized --scope/--include-tests flags, --project routing, and -q.
 # ==========================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("argv", "expected_mode", "expected_tests", "expected_project"),
+    ("argv", "expected_scope", "expected_tests", "expected_project", "expected_quiet"),
     [
-        (["-m", "gda", "--include-tests"], "gda", True, None),
-        (["--mode", "all", "-t"], "all", True, None),
+        (["--scope", "gda", "--include-tests"], "gda", True, None, False),
+        (["--scope", "all", "-q"], "all", False, None, True),
         (
-            ["--project", "gen-desk-tools", "--scope", "gd_tools", "--tests"],
+            ["--project", "gen-desk-tools", "--scope", "gd_tools", "--include-tests"],
             "gd_tools",
             True,
             "gen-desk-tools",
+            False,
         ),
-        ([], None, False, None),
+        ([], None, False, None, False),
     ],
-    ids=["short_mode_include_tests", "long_mode_short_t", "project_with_scope", "defaults"],
+    ids=["scope_include_tests", "all_quiet", "project_with_scope", "defaults"],
 )
-def test_build_parser_parses_structure_aligned_flags(
+def test_build_parser_parses_standardized_flags(
     argv: list[str],
-    expected_mode: str | None,
+    expected_scope: str | None,
     expected_tests: bool,
     expected_project: str | None,
+    expected_quiet: bool,
 ) -> None:
-    """Verify build_parser accepts -m/--mode/--scope, --project, and -t/--tests/--include-tests."""
-    args = build_parser().parse_args([*argv, "--reports-dir", "out", "-n", "C", "-o", "r.txt"])
-    assert args.mode == expected_mode
+    """Verify build_parser accepts --scope, --include-tests, --project, -q, and -n."""
+    args = build_parser().parse_args([*argv, "-n", "C"])
+    assert args.scope == expected_scope
     assert args.include_tests is expected_tests
     assert args.project == expected_project
-    assert args.reports_dir == Path("out")
+    assert args.quiet is expected_quiet
     assert args.min_grade == "C"
-    assert args.output == "r.txt"
 
 
 @pytest.mark.integration
-def test_run_resolves_project_and_scope_from_registry(tmp_path: Path) -> None:
-    """Verify run() resolves --project from registry TOML and honors --scope."""
+def test_run_resolves_project_and_scope_from_registry_and_honors_quiet(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify run() resolves --project/--scope from registry TOML and suppresses stdout with -q."""
     proj_root = tmp_path / "gdt_proj"
     pkg = proj_root / "src" / "gen_desk_tools"
     pkg.mkdir(parents=True)
@@ -120,12 +127,12 @@ default_mode = "gd_tools"
             str(registry),
             "--scope",
             "gd_tools",
-            "-o",
-            "scoped_radon.txt",
+            "--quiet",
         ]
     )
     assert run(args) == 0
-    assert (proj_root / "reports" / "scoped_radon.txt").is_file()
+    assert capsys.readouterr().out == ""
+    assert len(list((proj_root / "reports").glob("gd-radon_gd_tools_*.txt"))) == 1
 
 
 @pytest.mark.regression
@@ -151,4 +158,4 @@ def test_run_returns_one_when_config_or_generation_fails(
         side_effect=RuntimeError("boom"),
     ):
         assert run(valid_args) == 1
-        assert "Failed to generate Radon report: boom" in capsys.readouterr().err
+    assert "Failed to generate Radon report: boom" in capsys.readouterr().err

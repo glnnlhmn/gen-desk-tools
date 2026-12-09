@@ -19,7 +19,7 @@ from gen_desk_tools.metrics.cli import build_parser, main, run_pipeline
 from gen_desk_tools.metrics.config import load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.0.2+build.3"
 
 _CLI_LOGGER = "gen_desk_tools.metrics.cli"
 
@@ -102,7 +102,7 @@ def test_cli_main_runs_full_pipeline_with_sheets_and_skip_flags(
     )
 
     assert exit_code == 0
-    assert (metrics_workspace / "reports" / "gd_metrics_report.json").exists()
+    assert len(list((metrics_workspace / "reports").glob("gd-metrics_gda_GDA-Batch-1_*.json"))) == 1
 
 
 @pytest.mark.integration
@@ -117,7 +117,7 @@ def test_cli_main_runs_with_all_collectors_and_no_sheets_no_local_report(tmp_pat
     exit_code = main(["--root", str(tmp_path), "--config", str(cfg_file), "--no-sheets"])
 
     assert exit_code == 0
-    assert not (tmp_path / "reports" / "gd_metrics_report.json").exists()
+    assert list((tmp_path / "reports").glob("gd-metrics*.json")) == []
 
 
 @pytest.mark.unit
@@ -138,13 +138,14 @@ def test_module_main_guard_executes_cleanly_via_runpy(
         sys,
         "argv",
         [
-            "gd_metrics",
+            "gd-metrics",
             "--root",
             str(tmp_path),
             "--no-sheets",
             "--no-pytest",
             "--no-mypy",
             "--no-ruff",
+            "-q",
         ],
     )
     sys.modules.pop("gen_desk_tools.metrics.__main__", None)
@@ -168,8 +169,10 @@ def test_cli_module_exposes_expected_public_interface() -> None:
 
 @pytest.mark.unit
 def test_build_parser_accepts_project_and_custom_subsystem_scopes() -> None:
-    """Verify DEC-01: build_parser accepts --project and project-defined --scope values."""
-    args = build_parser().parse_args(
+    """Verify build_parser accepts --project, custom --scope values, and GenDesk description."""
+    parser = build_parser()
+    assert parser.description is not None and parser.description.startswith("GenDesk ")
+    args = parser.parse_args(
         ["--project", "gen-desk-tools", "--scope", "core", "--scope", "metrics"]
     )
     assert args.project == "gen-desk-tools"
@@ -196,38 +199,79 @@ def test_run_pipeline_logs_successful_google_sheets_sync(tmp_path: Path) -> None
 
 
 @pytest.mark.integration
-def test_cli_main_supports_isolated_basetemp_across_multiple_runs(tmp_path: Path) -> None:
-    """Verify RARE-03: separate workspace/basetemp runs isolate outputs cleanly."""
+def test_cli_main_resolves_gdt_registry_config_and_isolates_basetemp(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify --config loads GDT registry TOML pointing to custom metrics.toml and isolates runs."""
     run_a, run_b = tmp_path / "run_a", tmp_path / "run_b"
-    run_a.mkdir()
-    run_b.mkdir()
-    cfg_a, cfg_b = run_a / "metrics.toml", run_b / "metrics.toml"
-    cfg_a.write_text(
+    (run_a / "custom_cfg").mkdir(parents=True)
+    (run_b / "custom_cfg").mkdir(parents=True)
+    (run_a / "custom_cfg" / "m_a.toml").write_text(
         '[telemetry]\nsync_sheets_by_default = false\nlocal_report_dir = "out_a"\n'
         'pytest_basetemp = "basetemp_a"\n',
         encoding="utf-8",
     )
-    cfg_b.write_text(
+    (run_b / "custom_cfg" / "m_b.toml").write_text(
         '[telemetry]\nsync_sheets_by_default = false\nlocal_report_dir = "out_b"\n'
         'pytest_basetemp = "basetemp_b"\n',
+        encoding="utf-8",
+    )
+    registry = tmp_path / "gen_desk_tools.toml"
+    registry.write_text(
+        f"""
+default_project = "proj-a"
+
+[projects.proj-a]
+root = "{run_a.as_posix()}"
+
+[projects.proj-a.metrics]
+config = "custom_cfg/m_a.toml"
+
+[projects.proj-b]
+root = "{run_b.as_posix()}"
+
+[projects.proj-b.metrics]
+config = "custom_cfg/m_b.toml"
+""".strip()
+        + "\n",
         encoding="utf-8",
     )
 
     assert (
         main(
-            ["--root", str(run_a), "--config", str(cfg_a), "--no-pytest", "--no-mypy", "--no-ruff"]
+            [
+                "--project",
+                "proj-a",
+                "--config",
+                str(registry),
+                "--no-pytest",
+                "--no-mypy",
+                "--no-ruff",
+                "-q",
+            ]
         )
         == 0
     )
+    assert capsys.readouterr().err == ""
     assert (
         main(
-            ["--root", str(run_b), "--config", str(cfg_b), "--no-pytest", "--no-mypy", "--no-ruff"]
+            [
+                "--project",
+                "proj-b",
+                "--config",
+                str(registry),
+                "--no-pytest",
+                "--no-mypy",
+                "--no-ruff",
+                "-q",
+            ]
         )
         == 0
     )
-    assert (run_a / "out_a" / "gd_metrics_report.json").is_file()
-    assert (run_b / "out_b" / "gd_metrics_report.json").is_file()
-    assert not (run_a / "out_b" / "gd_metrics_report.json").exists()
+    assert len(list((run_a / "out_a").glob("gd-metrics_*.json"))) == 1
+    assert len(list((run_b / "out_b").glob("gd-metrics_*.json"))) == 1
+    assert not (run_a / "out_b").exists()
 
 
 # ==========================================================================

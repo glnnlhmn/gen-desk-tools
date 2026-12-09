@@ -1,21 +1,24 @@
 """Path: tests/test_gen_desk_tools/test_core/test_workspace_roots.py
 
-Workspace root discovery, operational dir, and report routing tests for core.workspace.
+Workspace root discovery, operational dir, report filename, and report routing tests.
 """
 
 from __future__ import annotations
 
+import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from gen_desk_tools.core.workspace import (
+    build_report_filename,
     resolve_operational_dir,
     resolve_report_path,
     resolve_workspace_root,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -57,6 +60,29 @@ def test_resolve_workspace_root_explicit_relative_path_resolves_against_start_di
     sub_root = tmp_path / "workspace_a"
     sub_root.mkdir()
     assert resolve_workspace_root(cfg_root="workspace_a", start_dir=tmp_path) == sub_root.resolve()
+
+
+@pytest.mark.unit
+def test_build_report_filename_formats_program_scope_batch_and_timestamp() -> None:
+    """Verify build_report_filename formats <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>."""
+    fixed_ts = datetime(2026, 12, 9, 11, 30, 45)
+
+    assert build_report_filename("gd-gaps", timestamp=fixed_ts) == "gd-gaps_20261209_113045.txt"
+    assert (
+        build_report_filename("gd-radon", scope="gd_tools", timestamp=fixed_ts)
+        == "gd-radon_gd_tools_20261209_113045.txt"
+    )
+    assert (
+        build_report_filename(
+            "gd-metrics",
+            scope="gda",
+            batch="GDA-Batch-1",
+            ext=".json",
+            timestamp=fixed_ts,
+        )
+        == "gd-metrics_gda_GDA-Batch-1_20261209_113045.json"
+    )
+    assert re.match(r"^gd-struct_\d{8}_\d{6}\.txt$", build_report_filename("gd-struct"))
 
 
 @pytest.mark.integration
@@ -142,7 +168,7 @@ def test_resolve_workspace_root_no_markers_falls_back_to_start_dir(
 
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Missing explicit workspace root path guard.
+# Note: Missing explicit workspace root path and blank report program name.
 # ==========================================================================
 
 
@@ -153,3 +179,10 @@ def test_resolve_workspace_root_missing_explicit_path_raises_file_not_found(
     """Verify a nonexistent explicit cfg_root raises FileNotFoundError."""
     with pytest.raises(FileNotFoundError, match="Configured workspace root does not exist"):
         resolve_workspace_root(cfg_root=tmp_path / "does_not_exist")
+
+
+@pytest.mark.regression
+def test_build_report_filename_blank_program_raises_value_error() -> None:
+    """Verify build_report_filename rejects empty or whitespace-only program names."""
+    with pytest.raises(ValueError, match="Report program name must not be empty"):
+        build_report_filename("   ")

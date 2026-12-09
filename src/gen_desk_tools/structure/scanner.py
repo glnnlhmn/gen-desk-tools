@@ -5,13 +5,13 @@ Directory tree scanner and report generator for GenDesk Structure (gd-struct).
 Operational Role:
     Traverses workspace directories or Git-tracked/unignored files up to a
     configured depth (default 7), filters mandatory noise directories, and
-    writes standardized tree reports atomically into the configured reports/
-    directory via gen_desk_tools.core primitives.
+    writes standardized timestamped tree reports atomically into the configured
+    reports directory via gen_desk_tools.core primitives.
 
 Functions:
     build_tree: Recursively collect sorted directory tree lines up to max_depth.
     build_git_tree: Collect non-gitignored workspace paths via git ls-files.
-    generate_structure_report: Generate and write a structure report for a target mode.
+    generate_structure_report: Generate and write a structure report for a target scope.
 """
 
 from __future__ import annotations
@@ -27,10 +27,11 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.core.workspace import (
     MODE_TARGETS,
+    build_report_filename,
     resolve_report_path,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "DEFAULT_MAX_DEPTH",
@@ -137,11 +138,11 @@ def generate_structure_report(
     if mode == "all":
         output_lines.append(".")
         output_lines.extend(build_tree(root, prefix=".", max_depth=max_depth))
-        filename = "GenDeskStructure_all.txt"
+        filename = build_report_filename("gd-struct", scope="all")
     elif mode == "git":
         output_lines.append(".")
         output_lines.extend(build_git_tree(root, max_depth=max_depth))
-        filename = "GenDeskStructure_git.txt"
+        filename = build_report_filename("gd-struct", scope="git")
     elif mode in active_targets:
         src_rel, test_rel = active_targets[mode]
         targets = [src_rel, test_rel] if include_tests else [src_rel]
@@ -150,8 +151,7 @@ def generate_structure_report(
             if target_path.exists():
                 output_lines.append(f"./{rel}")
                 output_lines.extend(build_tree(target_path, prefix=f"./{rel}", max_depth=max_depth))
-        suffix = "_tests" if include_tests else ""
-        filename = f"GenDeskStructure_{mode}{suffix}.txt"
+        filename = build_report_filename("gd-struct", scope=mode)
     else:
         valid = ", ".join(sorted([*active_targets, "all", "git"]))
         raise ValueError(f"Unknown structure mode: '{mode}'. Expected one of: {valid}.")

@@ -26,5 +26,5 @@ Telemetry collectors for Radon, pytest coverage, AST analysis, mypy, and Ruff.
 Exports: `BatchRadonRollup`, `ComplexityHotspot`, `ConftestFixtureRecord`, `CoverageRunResult`, `FileCoverageMetrics`, `FileMarkerSummary`, `FileRadonMetrics`, `ImportEdgeRecord`, `ModuleHygieneRecord`, `MypyDiagnostic`, `MypyRunResult`, `PytestSuiteAnalysis`, `RuffDiagnostic`, `RuffRunResult`, `__version__`, `analyze_file_radon`, `analyze_pytest_suite`, `collect_hygiene_metrics`, `collect_import_graph`, `collect_radon_metrics`, `discover_batch_files`, `format_missing_lines`, `parse_coverage_json`, `parse_mypy_output`, `parse_ruff_json`, `run_mypy_check`, `run_pytest_coverage`, `run_ruff_check`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 92a5823bbc4e599a -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 909e17b7d01e949d -->

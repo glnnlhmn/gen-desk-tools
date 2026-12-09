@@ -1,6 +1,6 @@
 """Path: src/gen_desk_tools/script_importer/intake.py
 
-Hermetic file intake orchestrator for GenDesk Script Importer (gsi).
+Hermetic file intake orchestrator for GenDesk Script Importer (gd-import / gsi).
 
 Operational Role:
     Resolves a single target project root using default_project from
@@ -8,8 +8,8 @@ Operational Role:
     the single shared downloads directory from gen_desk_tools.toml / GDT config,
     parses routing headers relative to the target project root, enforces mandatory
     Safe Backups on protected domains (with out-of-root archive/log/report
-    support), and relocates staged files across drives/roots via
-    copy -> verify -> delete.
+    support), supports --no-prompts and -q/--quiet execution, and relocates
+    staged files across drives/roots via copy -> verify -> delete.
 
 Functions:
     run_intake: Execute the end-to-end shared-download intake and relocation workflow.
@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.4"
 
 __all__ = [
     "FALLBACK_DEFAULT_PROJECT",
@@ -260,21 +261,28 @@ def _handle_unparseable_candidate(
     *,
     clean: bool,
     force: bool,
+    no_prompts: bool,
+    quiet: bool,
     logger: logging.Logger,
 ) -> None:
     """Skip or purge a staged file lacking valid routing headers."""
     if not clean:
         logger.info("Skipping %s: Missing valid metadata headers.", candidate.name)
-        print(f"Skipping {candidate.name}: Missing valid metadata headers.")
+        if not quiet:
+            print(f"Skipping {candidate.name}: Missing valid metadata headers.")
         return
 
-    confirmed = force or prompt_yes_no(
-        f"Delete unparseable file '{candidate.name}' from {download_dir_display}/?"
+    confirmed = force or (
+        not no_prompts
+        and prompt_yes_no(
+            f"Delete unparseable file '{candidate.name}' from {download_dir_display}/?"
+        )
     )
     if confirmed:
         candidate.unlink(missing_ok=True)
         logger.info("PURGED: %s", candidate.name)
-        print(f"Purged: {candidate.name}")
+        if not quiet:
+            print(f"Purged: {candidate.name}")
 
 
 def _relocate_candidate(
@@ -284,6 +292,8 @@ def _relocate_candidate(
     cfg: dict[str, Any],
     *,
     force: bool,
+    no_prompts: bool,
+    quiet: bool,
     logger: logging.Logger,
 ) -> str | None:
     """Apply Safe Backup / overwrite policy and copy -> verify -> delete candidate."""
@@ -292,9 +302,10 @@ def _relocate_candidate(
             # Protected domains always receive a Safe Backup, even under --force
             create_safe_backup(dest_path, root_dir, cfg, logger=logger)
         elif not force:
-            if not prompt_yes_no(f"Overwrite destination '{dest_path.name}'?"):
+            if no_prompts or not prompt_yes_no(f"Overwrite destination '{dest_path.name}'?"):
                 logger.info("Skipped relocation: %s", candidate.name)
-                print(f"Skipped relocation: {candidate.name}")
+                if not quiet:
+                    print(f"Skipped relocation: {candidate.name}")
                 return None
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -314,6 +325,8 @@ def _process_candidates(
     *,
     force: bool,
     clean: bool,
+    no_prompts: bool,
+    quiet: bool,
     logger: logging.Logger,
 ) -> list[str]:
     """Parse, validate, and relocate all staged candidate files against resolved_root."""
@@ -322,39 +335,63 @@ def _process_candidates(
         target_name, dest_path = parse_metadata_header(candidate, resolved_root)
         if not target_name or not dest_path:
             _handle_unparseable_candidate(
-                candidate, download_dir_display, clean=clean, force=force, logger=logger
+                candidate,
+                download_dir_display,
+                clean=clean,
+                force=force,
+                no_prompts=no_prompts,
+                quiet=quiet,
+                logger=logger,
             )
             continue
 
         rel_dest = _relocate_candidate(
-            candidate, dest_path, resolved_root, cfg, force=force, logger=logger
+            candidate,
+            dest_path,
+            resolved_root,
+            cfg,
+            force=force,
+            no_prompts=no_prompts,
+            quiet=quiet,
+            logger=logger,
         )
         if rel_dest is not None:
             moved_files.append(rel_dest)
     return moved_files
 
 
+def _list_intake_candidates(download_dir: Path) -> list[Path]:
+    """Return sorted visible files staged inside download_dir."""
+    return sorted(
+        item for item in download_dir.iterdir() if item.is_file() and not item.name.startswith(".")
+    )
+
+
+def _emit_intake_summary(moved_files: list[str], *, quiet: bool) -> None:
+    """Print relocated file summary to stdout unless quiet mode is active."""
+    if quiet:
+        return
+    if moved_files:
+        print("Intake completed successfully. Relocated files:")
+        for moved in moved_files:
+            print(f"  -> {moved}")
+    else:
+        print("No files were relocated.")
+
+
 def run_intake(
     *,
     force: bool = False,
     clean: bool = False,
+    no_prompts: bool = False,
     verbose: bool = False,
     debug: bool = False,
+    quiet: bool = False,
     root_dir: Path | None = None,
     project: str | None = None,
     config_path: Path | None = None,
 ) -> int:
-    """Execute the script importer intake pipeline and return a POSIX exit code.
-
-    Args:
-        force: Bypass interactive overwrite and clean prompts (never bypasses protected backups).
-        clean: Prompt to delete unparseable staged files from the shared downloads dir.
-        verbose: Enable verbose console logging output.
-        debug: Enable debug-level diagnostic logging output.
-        root_dir: Optional explicit target project root override.
-        project: Optional target project name from gen_desk_tools.toml.
-        config_path: Optional explicit TOML configuration file path.
-    """
+    """Execute the script importer intake pipeline and return a POSIX exit code."""
     try:
         resolved_root, cfg, registry_file, registry_data = _resolve_single_target_root(
             root_dir=root_dir,
@@ -362,23 +399,29 @@ def run_intake(
             config_path=config_path,
         )
     except Exception as exc:
-        print(f"[ERROR] Failed to resolve GDT project/configuration: {exc}")
+        print(f"[ERROR] Failed to resolve GDT project/configuration: {exc}", file=sys.stderr)
         return 1
 
-    logger = setup_tool_logger("gsi", resolved_root, cfg, verbose=verbose, debug=debug)
+    logger = setup_tool_logger(
+        "gd-import",
+        resolved_root,
+        cfg,
+        verbose=verbose,
+        debug=debug,
+        quiet=quiet,
+    )
     download_dir = _resolve_shared_download_dir(resolved_root, cfg, registry_file, registry_data)
     download_dir_display = download_dir.as_posix()
 
     if not download_dir.is_dir():
         logger.error("Download directory not found at %s", download_dir)
-        print(f"Error: Download directory not found at {download_dir}")
+        print(f"Error: Download directory not found at {download_dir}", file=sys.stderr)
         return 1
 
-    candidates = sorted(
-        item for item in download_dir.iterdir() if item.is_file() and not item.name.startswith(".")
-    )
+    candidates = _list_intake_candidates(download_dir)
     if not candidates:
-        print(f"No intake candidates found in {download_dir_display}/.")
+        if not quiet:
+            print(f"No intake candidates found in {download_dir_display}/.")
         return 0
 
     moved_files = _process_candidates(
@@ -388,14 +431,9 @@ def run_intake(
         download_dir_display,
         force=force,
         clean=clean,
+        no_prompts=no_prompts,
+        quiet=quiet,
         logger=logger,
     )
-
-    if moved_files:
-        print("Intake completed successfully. Relocated files:")
-        for moved in moved_files:
-            print(f"  -> {moved}")
-    else:
-        print("No files were relocated.")
-
+    _emit_intake_summary(moved_files, quiet=quiet)
     return 0

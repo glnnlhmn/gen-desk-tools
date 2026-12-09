@@ -5,6 +5,7 @@ Unit, regression, and integration tests for gen_desk_tools.structure.scanner.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -17,7 +18,7 @@ from gen_desk_tools.structure.scanner import (
     generate_structure_report,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -30,7 +31,7 @@ __version__ = "1.0.2+build.1"
 def test_generate_structure_report_gda_and_tests_writes_expected_files(
     tmp_path: Path,
 ) -> None:
-    """Verify generate_structure_report emits gda-only and gda+tests reports."""
+    """Verify generate_structure_report emits timestamped gda-only and gda+tests reports."""
     (tmp_path / "src" / "gda").mkdir(parents=True)
     (tmp_path / "src" / "gda" / "core.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "tests" / "test_gda").mkdir(parents=True)
@@ -49,9 +50,11 @@ def test_generate_structure_report_gda_and_tests_writes_expected_files(
         reports_dir=tmp_path / "abs_reports",
     )
 
-    assert rpt_src == tmp_path / "reports" / "GenDeskStructure_gda.txt"
+    assert rpt_src.parent == tmp_path / "reports"
+    assert re.match(r"^gd-struct_gda_\d{8}_\d{6}\.txt$", rpt_src.name)
     assert cnt_src == 2
-    assert rpt_both == tmp_path / "abs_reports" / "GenDeskStructure_gda_tests.txt"
+    assert rpt_both.parent == tmp_path / "abs_reports"
+    assert re.match(r"^gd-struct_gda_\d{8}_\d{6}\.txt$", rpt_both.name)
     assert cnt_both == 4
     assert "./tests/test_gda/test_core.py" in rpt_both.read_text(encoding="utf-8")
 
@@ -107,16 +110,16 @@ def test_build_git_tree_parses_paths_respects_depth_and_handles_errors(tmp_path:
 
 @pytest.mark.integration
 def test_generate_structure_report_all_git_and_missing_target_modes(tmp_path: Path) -> None:
-    """Verify all, git, and missing-directory subsystem modes write valid reports."""
+    """Verify all, git, and missing-directory subsystem modes write timestamped reports."""
     (tmp_path / "README.md").write_text("# hi\n", encoding="utf-8")
 
     rpt_all, cnt_all = generate_structure_report("all", workspace_root=tmp_path)
-    assert rpt_all.name == "GenDeskStructure_all.txt"
+    assert re.match(r"^gd-struct_all_\d{8}_\d{6}\.txt$", rpt_all.name)
     assert cnt_all >= 2
 
     with patch("gen_desk_tools.structure.scanner.build_git_tree", return_value=["./README.md"]):
         rpt_git, cnt_git = generate_structure_report("git", workspace_root=tmp_path)
-    assert rpt_git.name == "GenDeskStructure_git.txt"
+    assert re.match(r"^gd-struct_git_\d{8}_\d{6}\.txt$", rpt_git.name)
     assert cnt_git == 2
 
     # Missing target directory produces empty report without crashing

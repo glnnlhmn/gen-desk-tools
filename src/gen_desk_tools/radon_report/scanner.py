@@ -4,8 +4,8 @@ Combined Radon static analysis report generator (CC, MI, and RAW) for GenDesk To
 
 Operational Role:
     Runs Radon cyclomatic complexity (cc), maintainability index (mi), and raw
-    line metrics across a target directory or mode and writes a consolidated
-    report file using gen_desk_tools.core primitives.
+    line metrics across a target directory or scope and writes a consolidated,
+    timestamped report file using gen_desk_tools.core primitives.
 
 Functions:
     format_radon_section: Run a single Radon subcommand and format its output block.
@@ -22,9 +22,13 @@ from pathlib import Path
 
 from gen_desk_tools.core.backup import atomic_write_text
 from gen_desk_tools.core.process import run_command
-from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_report_path
+from gen_desk_tools.core.workspace import (
+    MODE_TARGETS,
+    build_report_filename,
+    resolve_report_path,
+)
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "DEFAULT_MAX_DEPTH",
@@ -81,18 +85,19 @@ def _resolve_mode_targets(
     include_tests: bool = False,
     mode_targets: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[list[str], str]:
-    """Resolve existing target paths and default report filename for a given mode."""
+    """Resolve existing target paths and timestamped report filename for a given scope."""
     active_targets: Mapping[str, Sequence[str]] = (
         mode_targets if mode_targets is not None else MODE_TARGETS
     )
     if mode == "all":
         existing = _filter_existing_paths(root, ("src", "tests"))
-        return (existing or ["."]), "GenDeskRadon_all.txt"
+        return (existing or ["."]), build_report_filename("gd-radon", scope="all")
     if mode in active_targets:
         src_rel, test_rel = active_targets[mode]
         candidates = (src_rel, test_rel) if include_tests else (src_rel,)
-        suffix = "_tests" if include_tests else ""
-        return _filter_existing_paths(root, candidates), f"GenDeskRadon_{mode}{suffix}.txt"
+        return _filter_existing_paths(root, candidates), build_report_filename(
+            "gd-radon", scope=mode
+        )
 
     valid = ", ".join(sorted([*active_targets, "all"]))
     raise ValueError(f"Unknown radon report mode: '{mode}'. Expected one of: {valid}.")

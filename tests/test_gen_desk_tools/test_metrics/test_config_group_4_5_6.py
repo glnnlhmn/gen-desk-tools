@@ -26,7 +26,7 @@ from gen_desk_tools.metrics.config import (
     resolve_batches,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 _CONFIG_LOGGER = "gen_desk_tools.metrics.config"
 
@@ -137,6 +137,23 @@ def test_load_config_missing_explicit_config_path_raises_file_not_found(
 
 
 @pytest.mark.regression
+def test_load_config_missing_env_config_path_raises_file_not_found(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Verify a nonexistent GDA_METRICS_CONFIG path logs ERROR and raises FileNotFoundError."""
+    missing_env_cfg = tmp_path / "missing_env.toml"
+
+    with (
+        caplog.at_level(logging.ERROR, logger=_CONFIG_LOGGER),
+        pytest.raises(FileNotFoundError, match="Explicit config file not found"),
+    ):
+        load_config(workspace_root=tmp_path, env={"GDA_METRICS_CONFIG": str(missing_env_cfg)})
+
+    assert any(record.levelname == "ERROR" for record in caplog.records)
+
+
+@pytest.mark.regression
 @pytest.mark.integration
 def test_load_config_binary_non_utf8_file_raises_unicode_decode_error(tmp_path: Path) -> None:
     """Verify reading a binary or non-UTF-8 config file raises UnicodeDecodeError."""
@@ -230,7 +247,6 @@ def test_metrics_config_and_batch_definition_are_immutable(tmp_path: Path) -> No
         test_paths=("tests/test_gda/test_core",),
     )
 
-    # TODO: correct these two lines of code
     with pytest.raises(dataclasses.FrozenInstanceError):
         cfg.sync_sheets = False  # type: ignore[misc]
 

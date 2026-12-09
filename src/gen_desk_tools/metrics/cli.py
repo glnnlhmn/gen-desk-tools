@@ -1,6 +1,6 @@
 """Path: src/gen_desk_tools/metrics/cli.py
 
-Command-line interface and 7-stage pipeline orchestrator for gd_metrics.
+Command-line interface and 7-stage pipeline orchestrator for gd-metrics.
 
 Operational Role:
     Defines the gd-metrics CLI parser (incorporating shared flags from
@@ -42,7 +42,7 @@ from gen_desk_tools.metrics.exporters.report_exporter import write_local_json_re
 from gen_desk_tools.metrics.exporters.sheets_exporter import sync_to_google_sheets
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = ["build_parser", "main", "run_pipeline"]
 
@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Construct the standard gd-metrics argument parser."""
     parser = argparse.ArgumentParser(
         prog="gd-metrics",
-        description="GDA code quality, coverage, and pytest suite telemetry utility.",
+        description="GenDesk code quality, coverage, and pytest suite telemetry utility.",
     )
     add_common_args(parser)
     parser.add_argument(
@@ -234,6 +234,7 @@ def main(
         total_stages=7,
         verbose=args.verbose,
         debug=args.debug,
+        quiet=args.quiet,
         log_file=args.log_file,
     )
     # Guarantee UTF-8 log handles are flushed and closed even on pipeline errors.

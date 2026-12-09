@@ -3,15 +3,17 @@
 Unit, regression, and integration tests for report_exporter.
 
 Operational Role:
-    Verifies atomic UTF-8 JSON report generation, schema metadata fields,
-    RARE-02 Windows/Google Drive transient file-lock retry and exhaustion
-    handling, and 4-tier logging emission.
+    Verifies atomic UTF-8 JSON report generation, timestamped filename
+    conventions (<program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.json), schema
+    metadata fields, RARE-02 Windows/Google Drive transient file-lock retry
+    and exhaustion handling, and 4-tier logging emission.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,7 @@ from gen_desk_tools.metrics.config import load_config
 from gen_desk_tools.metrics.exporters import report_exporter as report_mod
 from gen_desk_tools.metrics.exporters.report_exporter import write_local_json_report
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 _REPORT_LOGGER = "gen_desk_tools.metrics.exporters.report_exporter"
 
@@ -44,7 +46,7 @@ def test_write_local_json_report_writes_expected_schema(tmp_path: Path) -> None:
     out_path = write_local_json_report(cfg, payloads)
 
     assert out_path.exists()
-    assert out_path.name == "gd_metrics_report.json"
+    assert re.match(r"^gd-metrics_\d{8}_\d{6}\.json$", out_path.name)
     data = json.loads(out_path.read_text(encoding="utf-8"))
     assert data["workspace_root"] == tmp_path.as_posix()
     assert data["scopes"] == list(cfg.scopes)
@@ -54,7 +56,7 @@ def test_write_local_json_report_writes_expected_schema(tmp_path: Path) -> None:
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Public interface exports.
+# Note: Public interface exports and scoped/batched report naming.
 # ==========================================================================
 
 
@@ -62,6 +64,22 @@ def test_write_local_json_report_writes_expected_schema(tmp_path: Path) -> None:
 def test_report_exporter_exposes_expected_public_interface() -> None:
     """Verify report_exporter exports its expected public symbols."""
     assert "write_local_json_report" in report_mod.__all__
+
+
+@pytest.mark.integration
+def test_write_local_json_report_includes_single_scope_and_batch_in_filename(
+    tmp_path: Path,
+) -> None:
+    """Verify write_local_json_report embeds single scope and batch ID in the filename."""
+    cfg = load_config(
+        workspace_root=tmp_path,
+        env={},
+        cli_scopes=("gda",),
+        cli_batches=("GDA-Batch-1",),
+    )
+
+    out_path = write_local_json_report(cfg, {"Tab1": [["A"]]})
+    assert re.match(r"^gd-metrics_gda_GDA-Batch-1_\d{8}_\d{6}\.json$", out_path.name)
 
 
 # ==========================================================================

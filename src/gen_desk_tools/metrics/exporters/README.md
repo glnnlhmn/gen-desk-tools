@@ -15,7 +15,7 @@ Telemetry exporters for Google Sheets sync and local JSON snapshots.
 | :---------------------- | :-------------- | :------------------------------------------------------------------------------- |
 | `detail_builders.py`    | `1.0.2+build.1` | Detail tab row-matrix builders (Tabs 2 through 9) for gd_metrics telemetry.      |
 | `payload_builders.py`   | `1.0.2+build.1` | Public facade assembling 2D row matrices for all nine gd_metrics telemetry tabs. |
-| `report_exporter.py`    | `1.0.2+build.1` | Local UTF-8 JSON report exporter for gd_metrics telemetry snapshots.             |
+| `report_exporter.py`    | `1.0.2+build.2` | Local UTF-8 JSON report exporter for gd_metrics telemetry snapshots.             |
 | `scorecard_builders.py` | `1.0.2+build.1` | Master_Scorecard (Tab 1) row-matrix builders for gd_metrics telemetry.           |
 | `sheets_exporter.py`    | `1.0.2+build.1` | Direct Google Sheets exporter for gd_metrics telemetry.                          |
 
@@ -23,5 +23,5 @@ Telemetry exporters for Google Sheets sync and local JSON snapshots.
 Exports: `TAB_NAMES`, `__version__`, `build_sheet_payloads`, `sync_to_google_sheets`, `write_local_json_report`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 067bd311f46ebab3 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 56cb88064a3d8c64 -->

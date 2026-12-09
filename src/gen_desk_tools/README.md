@@ -23,11 +23,11 @@ GenDesk Tools (GDT) workstation automation suite.
 
 | Module    | Version         | Canonical Description                                         |
 | :-------- | :-------------- | :------------------------------------------------------------ |
-| `menu.py` | `1.0.2+build.1` | Layered interactive console menu for GenDesk Tools (gd-menu). |
+| `menu.py` | `1.0.2+build.3` | Layered interactive console menu for GenDesk Tools (gd-menu). |
 
 ## Public Exports & Consumption Contract
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 5e7be81199b3b301 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: dba2d5f4758b113b -->

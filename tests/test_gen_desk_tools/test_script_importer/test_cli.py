@@ -1,11 +1,12 @@
 """Path: tests/test_gen_desk_tools/test_script_importer/test_cli.py
 
-Unit and integration tests for gen_desk_tools.script_importer.cli and __main__.
+Unit and integration tests for gen_desk_tools.script_importer.cli, quiet/no-prompts, and __main__.
 """
 
 from __future__ import annotations
 
 import importlib
+import logging
 import runpy
 import sys
 from pathlib import Path
@@ -14,8 +15,17 @@ from typing import Any
 import pytest
 
 from gen_desk_tools.script_importer import cli
+from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.4"
+
+
+def _close_gd_import_logger() -> None:
+    """Close and detach gd-import logger handlers to prevent Windows tmp_path locks."""
+    logger = logging.getLogger("gd-import")
+    for handler in list(logger.handlers):
+        handler.close()
+        logger.removeHandler(handler)
 
 
 # ==========================================================================
@@ -26,14 +36,15 @@ __version__ = "1.0.2+build.1"
 
 @pytest.mark.smoke
 @pytest.mark.unit
-def test_build_parser_parses_force_clean_and_common_flags() -> None:
-    """Verify build_parser registers -f, -c, -v, --debug, --config, --root, and --project."""
+def test_build_parser_parses_safety_clean_and_common_flags() -> None:
+    """Verify build_parser registers -f, --no-prompts, -c, -q, --debug, --config, --root, --project."""
     parser = cli.build_parser()
     args = parser.parse_args(
         [
             "-f",
+            "--no-prompts",
             "-c",
-            "--debug",
+            "-q",
             "--config",
             "custom.toml",
             "--root",
@@ -44,8 +55,9 @@ def test_build_parser_parses_force_clean_and_common_flags() -> None:
     )
 
     assert args.force is True
+    assert args.no_prompts is True
     assert args.clean is True
-    assert args.debug is True
+    assert args.quiet is True
     assert args.config == Path("custom.toml")
     assert args.root == Path("/repo")
     assert args.project == "gen_desk"
@@ -53,7 +65,7 @@ def test_build_parser_parses_force_clean_and_common_flags() -> None:
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: CLI argument forwarding and TOML default_project delegation.
+# Note: CLI argument forwarding, --no-prompts, and -q/--quiet execution.
 # ==========================================================================
 
 
@@ -71,12 +83,61 @@ def test_main_forwards_none_project_when_omitted_and_passes_flags(
     monkeypatch.setattr(cli, "run_intake", _fake_run_intake)
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["-f", "-c"])
+        cli.main(["-f", "--no-prompts", "-c", "-q"])
 
     assert exc_info.value.code == 0
     assert captured["force"] is True
+    assert captured["no_prompts"] is True
     assert captured["clean"] is True
+    assert captured["quiet"] is True
     assert captured["project"] is None
+
+
+@pytest.mark.integration
+def test_run_intake_honors_no_prompts_and_quiet_across_all_outcomes(
+    gdt_workspace: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify --no-prompts skips destructive prompts and -q suppresses stdout messages."""
+    dl_dir = gdt_workspace / "download"
+    dl_dir.mkdir(parents=True, exist_ok=True)
+    registry = gdt_workspace / "gen_desk_tools.toml"
+    registry.write_text(
+        f'default_project = "test-proj"\n\n'
+        f'[script_importer]\ndownload_dir = "{dl_dir.as_posix()}"\n\n'
+        f'[projects.test-proj]\nroot = "{gdt_workspace.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    existing_doc = gdt_workspace / "docs" / "note.md"
+    existing_doc.parent.mkdir(parents=True, exist_ok=True)
+    existing_doc.write_text("original\n", encoding="utf-8")
+
+    try:
+        # 1. Empty download directory with quiet=True emits zero stdout
+        assert run_intake(config_path=registry, quiet=True) == 0
+        assert capsys.readouterr().out == ""
+
+        # 2. Unparseable file + existing unprotected file with no_prompts=True and quiet=True
+        (dl_dir / "stray.txt").write_text("no routing header\n", encoding="utf-8")
+        (dl_dir / "note.md").write_text("<!--Path: docs/note.md-->\nupdated\n", encoding="utf-8")
+        assert run_intake(config_path=registry, clean=True, no_prompts=True, quiet=True) == 0
+        assert capsys.readouterr().out == ""
+        assert (dl_dir / "stray.txt").is_file()
+        assert existing_doc.read_text(encoding="utf-8") == "original\n"
+
+        # 3. Unparseable without --clean + valid relocation under quiet=True
+        (dl_dir / "note.md").unlink()
+        (dl_dir / "fresh.md").write_text("<!--Path: docs/fresh.md-->\nfresh\n", encoding="utf-8")
+        assert run_intake(config_path=registry, clean=False, quiet=True) == 0
+        assert capsys.readouterr().out == ""
+        assert (gdt_workspace / "docs" / "fresh.md").is_file()
+
+        # 4. Unparseable purge with clean=True, force=True, and quiet=True emits zero stdout
+        assert run_intake(config_path=registry, clean=True, force=True, quiet=True) == 0
+        assert capsys.readouterr().out == ""
+        assert not (dl_dir / "stray.txt").exists()
+    finally:
+        _close_gd_import_logger()
 
 
 # ==========================================================================

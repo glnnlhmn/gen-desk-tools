@@ -5,6 +5,7 @@ Unit, regression, and integration tests for gen_desk_tools.radon_report.scanner.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,7 +18,7 @@ from gen_desk_tools.radon_report.scanner import (
     generate_radon_report,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -109,7 +110,7 @@ def test_build_combined_radon_report_empty_targets_returns_blank_sections(tmp_pa
 
 @pytest.mark.integration
 def test_generate_radon_report_all_and_include_tests_modes(tmp_path: Path) -> None:
-    """Verify 'all' mode and include_tests=True resolve both src and test directories."""
+    """Verify 'all' mode and include_tests=True write timestamped gd-radon reports."""
     src_gda = tmp_path / "src" / "gda"
     test_gda = tmp_path / "tests" / "test_gda"
     src_gda.mkdir(parents=True)
@@ -129,9 +130,9 @@ def test_generate_radon_report_all_and_include_tests_modes(tmp_path: Path) -> No
         reports_dir="gtemp",
     )
 
-    assert tests_report.name == "GenDeskRadon_gda_tests.txt"
+    assert re.match(r"^gd-radon_gda_\d{8}_\d{6}\.txt$", tests_report.name)
     assert "test_core.py" in tests_report.read_text(encoding="utf-8")
-    assert all_report.name == "GenDeskRadon_all.txt"
+    assert re.match(r"^gd-radon_all_\d{8}_\d{6}\.txt$", all_report.name)
     assert "core.py" in all_report.read_text(encoding="utf-8")
 
 

@@ -6,6 +6,7 @@ Code Quality & Reports, File Intake & Docs, Backup Manager, and Configuration.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,12 +14,12 @@ import pytest
 
 from gen_desk_tools.menu import build_parser, run_menu
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 
 # ==========================================================================
 # GROUP 5: Filesystem, CLI & Integration — Layer 2A, 2B & 2C Submenus
-# Note: Tool dispatch with standardized --scope flags and interactive prompts.
+# Note: Tool dispatch with standardized --scope/--include-tests flags and prompts.
 # ==========================================================================
 
 
@@ -28,7 +29,7 @@ def test_menu_quality_dispatches_all_tools_with_scope_and_handles_gaps_prompts(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify Quality submenu dispatches gdradon, gd-struct (--scope), gd-gaps, and gd-metrics."""
+    """Verify Quality submenu dispatches gd-radon, gd-struct, gd-gaps, and gd-metrics."""
     sample = tmp_path / "src" / "demo.py"
     sample.parent.mkdir(parents=True)
     sample.write_text("\n".join(f"line_{i}" for i in range(1, 30)) + "\n", encoding="utf-8")
@@ -69,29 +70,34 @@ def test_menu_quality_dispatches_all_tools_with_scope_and_handles_gaps_prompts(
         patch("gen_desk_tools.menu.structure_cli.main", return_value=0) as mock_struct,
         patch("gen_desk_tools.menu.metrics_cli.main", return_value=0) as mock_metrics,
     ):
-        args = build_parser().parse_args(["--root", str(tmp_path), "--reports-dir", "gtemp"])
+        args = build_parser().parse_args(["--root", str(tmp_path)])
         assert run_menu(args) == 0
 
     assert mock_radon.call_count == 3
     assert mock_struct.call_count == 2
     assert mock_metrics.call_count == 1
     assert "--scope" in mock_radon.call_args_list[0].args[0]
+    assert "--include-tests" not in mock_radon.call_args_list[0].args[0]
+    assert "--include-tests" in mock_radon.call_args_list[1].args[0]
     assert "--scope" in mock_struct.call_args_list[0].args[0]
+    assert "--include-tests" in mock_struct.call_args_list[1].args[0]
 
     out = capsys.readouterr().out
     assert "Cancelled." in out
     assert "[ERROR] File not found: src/missing.py" in out
     assert "[ERROR] Invalid selection: '9'" in out
-    assert (tmp_path / "gtemp" / "Coverage Gap + demo.py + 5-24.txt").is_file()
+    reports = list((tmp_path / "reports").glob("gd-gaps_*.txt"))
+    assert len(reports) == 1
+    assert re.match(r"^gd-gaps_\d{8}_\d{6}\.txt$", reports[0].name)
 
 
 @pytest.mark.integration
-def test_menu_intake_docs_dispatches_gsi_and_gdrm_with_scope(
+def test_menu_intake_docs_dispatches_gd_import_and_gd_readme_with_scope(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify File Intake & Docs submenu dispatches gsi, gsi --clean, and gdrm --scope."""
+    """Verify File Intake & Docs submenu dispatches gd-import, gd-import --clean, and gd-readme."""
     inputs = iter(["2", "1", "2", "3", "4", "9", "0", "0"])
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
 
@@ -111,12 +117,12 @@ def test_menu_intake_docs_dispatches_gsi_and_gdrm_with_scope(
 
 
 @pytest.mark.integration
-def test_menu_backup_dispatches_all_gdb_actions_and_validates_paths(
+def test_menu_backup_dispatches_all_gd_backup_actions_and_validates_paths(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify Backup Manager submenu dispatches all gdb options and validates targets."""
+    """Verify Backup Manager submenu dispatches all gd-backup options and validates targets."""
     target_file = tmp_path / "sample.py"
     target_file.write_text("x = 1\n", encoding="utf-8")
 

@@ -1,11 +1,11 @@
 """Path: src/gen_desk_tools/coverage_gaps/extractor.py
 
-Line-range parser and coverage gap report generator for GenDesk Coverage Gaps (gaps).
+Line-range parser and coverage gap report generator for GenDesk Coverage Gaps (gd-gaps).
 
 Operational Role:
     Parses line ranges (single line, start-end, or pytest-cov branch arrow
     start->end) and extracts formatted, line-numbered source context atomically
-    into reports/Coverage Gap + <filename> + <range>.txt via core primitives.
+    into timestamped gd-gaps reports via core primitives.
 
 Functions:
     parse_gap_range: Normalize a line-range specification into (start, end, label).
@@ -18,9 +18,9 @@ import re
 from pathlib import Path
 
 from gen_desk_tools.core.backup import atomic_write_text
-from gen_desk_tools.core.workspace import resolve_report_path
+from gen_desk_tools.core.workspace import build_report_filename, resolve_report_path
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "generate_gap_report",
@@ -104,9 +104,9 @@ def generate_gap_report(
     source_lines = resolved_target.read_text(encoding="utf-8").splitlines()
     total_lines = len(source_lines)
 
-    start, end, lines_label = parse_gap_range(gap_arg, total_lines)
+    start, end, _ = parse_gap_range(gap_arg, total_lines)
 
-    filename = f"Coverage Gap + {resolved_target.name} + {lines_label}.txt"
+    filename = build_report_filename("gd-gaps")
     report_path = resolve_report_path(root, {}, filename, override_dir=Path(output_dir))
 
     extracted_lines: list[str] = []

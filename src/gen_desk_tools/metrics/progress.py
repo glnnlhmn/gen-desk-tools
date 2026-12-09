@@ -5,7 +5,7 @@ Real-time stage and file progress reporter for gd_metrics.
 Operational Role:
     Streams concise stage banners, intra-stage percentage updates, debug
     diagnostics, and error notices to stderr (or an injected TextIO stream),
-    with optional UTC-timestamped UTF-8 file logging.
+    with optional UTC-timestamped UTF-8 file logging and -q/--quiet suppression.
 
 Classes:
     ProgressReporter: Stateful multi-stage progress and diagnostic sink.
@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = ["ProgressReporter"]
 
@@ -31,6 +31,7 @@ class ProgressReporter:
         stream: Target output stream; defaults to sys.stderr when None.
         verbose: Emit non-counted intra-stage status messages when True.
         debug: Emit [DEBUG] lines and implicitly enable verbose updates when True.
+        quiet: Suppress non-error console output while preserving error and file logs.
         log_file: Optional UTF-8 append log path; parent directories are created automatically.
 
     Raises:
@@ -45,6 +46,7 @@ class ProgressReporter:
         stream: TextIO | None = None,
         verbose: bool = False,
         debug: bool = False,
+        quiet: bool = False,
         log_file: Path | None = None,
     ) -> None:
         """Initialize the progress reporter and open the optional log sink."""
@@ -61,15 +63,17 @@ class ProgressReporter:
         # Debug mode implies verbose so diagnostic runs surface all intra-stage updates.
         self._verbose = verbose or debug
         self._debug = debug
+        self._quiet = quiet
         self._log_handle: TextIO | None = None
         if log_file is not None:
             log_file.parent.mkdir(parents=True, exist_ok=True)
             self._log_handle = log_file.open("a", encoding="utf-8")
 
-    def _emit(self, line: str) -> None:
-        """Write a formatted line to the active stream and optional UTC log file."""
-        self._stream.write(f"{line}\n")
-        self._stream.flush()
+    def _emit(self, line: str, *, is_error: bool = False) -> None:
+        """Write a formatted line to the active stream (unless quiet) and optional log file."""
+        if not self._quiet or is_error:
+            self._stream.write(f"{line}\n")
+            self._stream.flush()
         if self._log_handle is not None:
             stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             self._log_handle.write(f"[{stamp}] {line}\n")
@@ -111,7 +115,7 @@ class ProgressReporter:
 
     def error(self, message: str) -> None:
         """Emit an error status line."""
-        self._emit(f"[ERROR] {message}")
+        self._emit(f"[ERROR] {message}", is_error=True)
 
     def close(self) -> None:
         """Close the underlying log file handle if open."""

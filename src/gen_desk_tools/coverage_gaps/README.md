@@ -11,14 +11,14 @@ GenDesk Coverage Gaps package (gaps).
 
 ## Module Inventory & Descriptions
 
-| Module         | Version         | Canonical Description                                                                 |
-| :------------- | :-------------- | :------------------------------------------------------------------------------------ |
-| `cli.py`       | `1.0.2+build.1` | Command-line interface entrypoint for GenDesk Coverage Gaps (gaps).                   |
-| `extractor.py` | `1.0.2+build.1` | Line-range parser and coverage gap report generator for GenDesk Coverage Gaps (gaps). |
+| Module         | Version         | Canonical Description                                                                    |
+| :------------- | :-------------- | :--------------------------------------------------------------------------------------- |
+| `cli.py`       | `1.0.2+build.2` | Command-line interface entrypoint for GenDesk Coverage Gaps (gd-gaps).                   |
+| `extractor.py` | `1.0.2+build.2` | Line-range parser and coverage gap report generator for GenDesk Coverage Gaps (gd-gaps). |
 
 ## Public Exports & Consumption Contract
 Exports: `build_parser`, `generate_gap_report`, `main`, `parse_gap_range`, `run`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 030d14175cab5135 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 9303d633a5533d6c -->

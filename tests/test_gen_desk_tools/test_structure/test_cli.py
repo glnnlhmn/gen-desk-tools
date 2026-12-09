@@ -6,6 +6,7 @@ Unit, regression, and integration tests for gen_desk_tools.structure.cli and __m
 from __future__ import annotations
 
 import importlib
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -15,11 +16,11 @@ import pytest
 
 from gen_desk_tools.structure import cli
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Argument Parsing
-# Note: Default gda mode, --scope/--project flags, subsystem flags, -t, and -l.
+# Note: Default gda mode, --scope/--project flags, subsystem flags, and -l.
 # ==========================================================================
 
 
@@ -32,11 +33,11 @@ def test_build_parser_and_resolve_mode_handle_defaults_and_flags() -> None:
     default_args = parser.parse_args([])
     assert cli.resolve_mode(default_args) == "gda"
     assert default_args.level == 7
-    assert default_args.tests is False
+    assert default_args.include_tests is False
 
-    custom_args = parser.parse_args(["--gen-desk", "-t", "-l", "4"])
+    custom_args = parser.parse_args(["--gen-desk", "--include-tests", "-l", "4"])
     assert cli.resolve_mode(custom_args) == "gen_desk"
-    assert custom_args.tests is True
+    assert custom_args.include_tests is True
     assert custom_args.level == 4
 
     scoped_args = parser.parse_args(["--project", "gen-desk-tools", "--scope", "gd_tools"])
@@ -49,21 +50,28 @@ def test_run_generates_report_and_returns_zero(
     gdt_workspace: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify run() writes the report into configured reports_dir and returns 0."""
+    """Verify run() writes the timestamped report into configured reports_dir and returns 0."""
     (gdt_workspace / "src" / "gen_desk_tools" / "demo.py").write_text("x = 1\n", encoding="utf-8")
     parser = cli.build_parser()
 
-    code = cli.run(parser.parse_args(["--root", str(gdt_workspace), "--gd-tools", "-t"]))
+    code = cli.run(
+        parser.parse_args(["--root", str(gdt_workspace), "--gd-tools", "--include-tests"])
+    )
 
     out = capsys.readouterr().out
     assert code == 0
     assert "Report file created:" in out
-    assert (gdt_workspace / "reports" / "GenDeskStructure_gd_tools_tests.txt").is_file()
+    reports = list((gdt_workspace / "reports").glob("gd-struct_gd_tools_*.txt"))
+    assert len(reports) == 1
+    assert re.match(r"^gd-struct_gd_tools_\d{8}_\d{6}\.txt$", reports[0].name)
 
 
 @pytest.mark.integration
-def test_run_resolves_project_and_scope_from_registry(tmp_path: Path) -> None:
-    """Verify run() resolves --project from registry TOML and honors --scope."""
+def test_run_resolves_project_and_scope_from_registry_and_honors_quiet(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify run() resolves --project/--scope from registry TOML and suppresses stdout with -q."""
     proj_root = tmp_path / "gdt_proj"
     pkg = proj_root / "src" / "gen_desk_tools"
     pkg.mkdir(parents=True)
@@ -84,10 +92,11 @@ default_mode = "gd_tools"
 
     parser = cli.build_parser()
     args = parser.parse_args(
-        ["--project", "gen-desk-tools", "--config", str(registry), "--scope", "gd_tools"]
+        ["--project", "gen-desk-tools", "--config", str(registry), "--scope", "gd_tools", "-q"]
     )
     assert cli.run(args) == 0
-    assert (proj_root / "reports" / "GenDeskStructure_gd_tools.txt").is_file()
+    assert capsys.readouterr().out == ""
+    assert len(list((proj_root / "reports").glob("gd-struct_gd_tools_*.txt"))) == 1
 
 
 # ==========================================================================

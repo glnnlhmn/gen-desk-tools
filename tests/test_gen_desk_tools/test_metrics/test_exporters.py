@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib
 import io
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +39,7 @@ from gen_desk_tools.metrics.exporters.sheets_exporter import (
 )
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 
 class _WorksheetNotFoundError(Exception):
@@ -258,14 +259,14 @@ def test_build_sheet_payloads_populates_all_nine_tabs_and_total_row() -> None:
 
 @pytest.mark.integration
 def test_write_local_json_report_writes_valid_utf8_json(tmp_path: Path) -> None:
-    """Verify write_local_json_report creates reports/gd_metrics_report.json."""
+    """Verify write_local_json_report creates reports/gd-metrics_YYYYMMDD_HHMMSS.json."""
     cfg = load_config(workspace_root=tmp_path, env={})
     payloads = _sample_payloads()
 
     out_path = write_local_json_report(cfg, payloads)
 
     data = json.loads(out_path.read_text(encoding="utf-8"))
-    assert out_path.name == "gd_metrics_report.json"
+    assert re.match(r"^gd-metrics_\d{8}_\d{6}\.json$", out_path.name)
     assert set(data["tabs"].keys()) == set(TAB_NAMES)
 
 
