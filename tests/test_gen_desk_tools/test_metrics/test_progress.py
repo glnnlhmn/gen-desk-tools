@@ -3,9 +3,10 @@
 Tests for ProgressReporter interface, stage streaming, fuzzing, and error handling.
 
 Operational Role:
-    Verifies ProgressReporter public interface, smoke lifecycle, Hypothesis
-    boundary invariants, input validation errors, stage/close edge cases,
-    and UTF-8 log persistence in gen_desk_tools.metrics.progress.
+    Verifies ProgressReporter public interface, smoke lifecycle, quiet-mode
+    stream suppression with preserved error/file logging, Hypothesis boundary
+    invariants, input validation errors, stage/close edge cases, and UTF-8
+    log persistence in gen_desk_tools.metrics.progress.
 """
 
 from __future__ import annotations
@@ -22,9 +23,9 @@ from hypothesis import strategies as st
 from gen_desk_tools.metrics import progress as progress_mod
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
-_UTC_LINE_RE = re.compile(r"^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z] .+$")
+_UTC_LINE_RE = re.compile(r"^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] .+$")
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entry Points
@@ -57,7 +58,7 @@ def test_progress_reporter_emits_stage_progress_and_summary() -> None:
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Public module interface and verbose/debug diagnostic output.
+# Note: Public module interface, verbose/debug output, and quiet suppression.
 # ==========================================================================
 
 
@@ -86,6 +87,24 @@ def test_progress_reporter_verbose_and_debug_emit_extra_lines() -> None:
         "  [DEBUG] Cache miss",
         "[1/1] Done",
     ]
+
+
+@pytest.mark.unit
+def test_progress_reporter_quiet_suppresses_progress_but_keeps_errors_and_log_file(
+    tmp_path: Path,
+) -> None:
+    """Verify quiet=True suppresses console progress while still writing errors and log_file."""
+    buf = io.StringIO()
+    log_path = tmp_path / "logs" / "quiet.log"
+    reporter = ProgressReporter(total_stages=1, stream=buf, quiet=True, log_file=log_path)
+
+    reporter.start_stage("Stage")
+    reporter.finish_stage("ok")
+    reporter.error("Fatal problem")
+    reporter.close()
+
+    assert buf.getvalue().splitlines() == ["[ERROR] Fatal problem"]
+    assert len(log_path.read_text(encoding="utf-8").splitlines()) == 3
 
 
 # ==========================================================================

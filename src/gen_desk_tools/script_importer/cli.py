@@ -1,16 +1,15 @@
 """Path: src/gen_desk_tools/script_importer/cli.py
 
-Command-line interface entrypoint for GenDesk Script Importer (gsi).
+Command-line interface entrypoint for GenDesk Script Importer (gd-import / gsi).
 
 Operational Role:
- Registers shared gen_desk_tools.core CLI flags alongside -f/--force and
- -c/--clean, forwarding optional --project / --root / --config to
- script_importer.intake.run_intake() so TOML default_project drives
- selection when --project is omitted.
+    Registers shared gen_desk_tools.core CLI flags and mutating safety flags
+    (-f/--force, --no-prompts) alongside -c/--clean, forwarding --project /
+    --root / --config / -q to script_importer.intake.run_intake().
 
 Functions:
- build_parser: Construct the ArgumentParser for gsi.
- main: Parse CLI arguments and execute the intake pipeline.
+    build_parser: Construct the ArgumentParser for gd-import.
+    main: Parse CLI arguments and execute the intake pipeline.
 """
 
 from __future__ import annotations
@@ -18,10 +17,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from gen_desk_tools.core.cli import add_common_args
+from gen_desk_tools.core.cli import add_common_args, add_safety_args
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "build_parser",
@@ -30,18 +29,13 @@ __all__ = [
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Construct and return the ArgumentParser for gsi."""
+    """Construct and return the ArgumentParser for gd-import."""
     parser = argparse.ArgumentParser(
-        prog="gsi",
-        description="GenDesk Script Importer (gsi) - Multi-Project Intake Automation",
+        prog="gd-import",
+        description="GenDesk Script Importer (gd-import / gsi) - Multi-Project Intake Automation.",
     )
     add_common_args(parser)
-    parser.add_argument(
-        "-f",
-        "--force",
-        action="store_true",
-        help="Bypass interactive overwrite and clean prompts (protected backups still run).",
-    )
+    add_safety_args(parser)
     parser.add_argument(
         "-c",
         "--clean",
@@ -59,8 +53,10 @@ def main(argv: list[str] | None = None) -> None:
     status = run_intake(
         force=args.force,
         clean=args.clean,
+        no_prompts=args.no_prompts,
         verbose=args.verbose,
         debug=args.debug,
+        quiet=args.quiet,
         root_dir=args.root,
         project=args.project,
         config_path=args.config,

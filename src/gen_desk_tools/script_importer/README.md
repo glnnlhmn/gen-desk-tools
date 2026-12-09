@@ -11,15 +11,15 @@ Hermetic script and asset intake pipeline package (gsi).
 
 ## Module Inventory & Descriptions
 
-| Module       | Version         | Canonical Description                                                 |
-| :----------- | :-------------- | :-------------------------------------------------------------------- |
-| `cli.py`     | `1.0.2+build.1` | Command-line interface entrypoint for GenDesk Script Importer (gsi).  |
-| `headers.py` | `1.0.2+build.1` | Multi-format routing header parser for GenDesk Script Importer (gsi). |
-| `intake.py`  | `1.0.2+build.1` | Hermetic file intake orchestrator for GenDesk Script Importer (gsi).  |
+| Module       | Version         | Canonical Description                                                            |
+| :----------- | :-------------- | :------------------------------------------------------------------------------- |
+| `cli.py`     | `1.0.2+build.2` | Command-line interface entrypoint for GenDesk Script Importer (gd-import / gsi). |
+| `headers.py` | `1.0.2+build.1` | Multi-format routing header parser for GenDesk Script Importer (gsi).            |
+| `intake.py`  | `1.0.2+build.4` | Hermetic file intake orchestrator for GenDesk Script Importer (gd-import / gsi). |
 
 ## Public Exports & Consumption Contract
 Exports: `build_parser`, `main`, `parse_metadata_header`, `run_intake`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d1c7cdcd6961a332 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 457c352a936be062 -->

@@ -1,15 +1,15 @@
 """Path: src/gen_desk_tools/coverage_gaps/cli.py
 
-Command-line interface entrypoint for GenDesk Coverage Gaps (gaps).
+Command-line interface entrypoint for GenDesk Coverage Gaps (gd-gaps).
 
 Operational Role:
-    Registers shared gen_desk_tools.core CLI flags alongside file_path,
-    optional gap range, -g/--gap-range, and -o/--output-dir, dispatching
-    extraction to coverage_gaps.extractor.generate_gap_report().
+    Registers universal gen_desk_tools.core CLI flags alongside file_path,
+    optional gap range, and -g/--gap-range, dispatching extraction to
+    coverage_gaps.extractor.generate_gap_report() into the configured reports_dir.
 
 Functions:
-    build_parser: Construct the ArgumentParser for gaps.
-    run: Execute parsed gaps extraction and return a POSIX exit code.
+    build_parser: Construct the ArgumentParser for gd-gaps.
+    run: Execute parsed gd-gaps extraction and return a POSIX exit code.
     main: Parse CLI arguments and exit with run()'s status code.
 """
 
@@ -17,14 +17,13 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
 from gen_desk_tools.core.cli import add_common_args
 from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.workspace import resolve_operational_dir
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "build_parser",
@@ -34,11 +33,11 @@ __all__ = [
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Construct and return the ArgumentParser for gaps."""
+    """Construct and return the ArgumentParser for gd-gaps."""
     parser = argparse.ArgumentParser(
-        prog="gaps",
+        prog="gd-gaps",
         description=(
-            "GenDesk Coverage Gaps (gaps) - Extract line-numbered source context into reports/."
+            "GenDesk Coverage Gaps (gd-gaps) - Extract line-numbered source context into reports/."
         ),
     )
     add_common_args(parser)
@@ -61,13 +60,6 @@ def build_parser() -> argparse.ArgumentParser:
         dest="flag_gap",
         help="Alternative flag for line range.",
     )
-    parser.add_argument(
-        "-o",
-        "--output-dir",
-        type=str,
-        default=None,
-        help="Destination directory for reports (defaults to configured reports_dir).",
-    )
     return parser
 
 
@@ -84,13 +76,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)
         return 1
 
-    output_dir = resolve_operational_dir(
-        root,
-        cfg,
-        "reports_dir",
-        "reports",
-        override_dir=Path(args.output_dir) if args.output_dir else None,
-    )
+    output_dir = resolve_operational_dir(root, cfg, "reports_dir", "reports")
     gap_input = args.flag_gap if args.flag_gap is not None else args.gap
 
     try:
@@ -104,13 +90,14 @@ def run(args: argparse.Namespace) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Number of lines output: {lines_count}")
-    print(f"Report file created: {report_file.as_posix()}")
+    if not args.quiet:
+        print(f"Number of lines output: {lines_count}")
+        print(f"Report file created: {report_file.as_posix()}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse CLI arguments, execute gaps, and exit with its status code."""
+    """Parse CLI arguments, execute gd-gaps, and exit with its status code."""
     parser = build_parser()
     args = parser.parse_args(argv)
     sys.exit(run(args))

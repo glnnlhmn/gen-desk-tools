@@ -6,6 +6,7 @@ gen_desk_tools.coverage_gaps.extractor.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from hypothesis import strategies as st
 
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report, parse_gap_range
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -25,7 +26,7 @@ __version__ = "1.0.2+build.1"
 @pytest.mark.smoke
 @pytest.mark.integration
 def test_generate_gap_report_extracts_numbered_range_into_reports_dir(tmp_path: Path) -> None:
-    """Verify generate_gap_report writes right-aligned line numbers for a requested range."""
+    """Verify generate_gap_report writes right-aligned line numbers into timestamped report."""
     src_file = tmp_path / "src" / "sample.py"
     src_file.parent.mkdir(parents=True)
     src_file.write_text("line1\nline2\nline3\nline4\n", encoding="utf-8")
@@ -38,7 +39,8 @@ def test_generate_gap_report_extracts_numbered_range_into_reports_dir(tmp_path: 
     )
 
     assert count == 2
-    assert report_path == tmp_path / "reports" / "Coverage Gap + sample.py + 2-3.txt"
+    assert report_path.parent == tmp_path / "reports"
+    assert re.match(r"^gd-gaps_\d{8}_\d{6}\.txt$", report_path.name)
     assert report_path.read_text(encoding="utf-8") == "2: line2\n3: line3\n"
 
 
@@ -52,7 +54,7 @@ def test_generate_gap_report_extracts_numbered_range_into_reports_dir(tmp_path: 
 def test_parse_gap_range_handles_full_file_single_line_and_branch_arrows() -> None:
     """Verify parse_gap_range normalizes None, single lines, reversed spans, and arrows."""
     assert parse_gap_range(None, 10) == (1, 10, "1-10")
-    assert parse_gap_range("  ", 10) == (1, 10, "1-10")
+    assert parse_gap_range(" ", 10) == (1, 10, "1-10")
     assert parse_gap_range("5", 10) == (5, 5, "5")
     assert parse_gap_range("99", 10) == (10, 10, "10")
     assert parse_gap_range("8 - 3", 10) == (3, 8, "3-8")
@@ -110,7 +112,8 @@ def test_generate_gap_report_handles_empty_file_and_absolute_paths(tmp_path: Pat
     )
 
     assert count == 0
-    assert report_path == abs_out / "Coverage Gap + empty.py + 0-0.txt"
+    assert report_path.parent == abs_out
+    assert re.match(r"^gd-gaps_\d{8}_\d{6}\.txt$", report_path.name)
     assert report_path.read_text(encoding="utf-8") == ""
 
 

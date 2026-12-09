@@ -4,11 +4,12 @@ Package README.md rendering, auto-discovery, manifest sync, hash protection, and
 
 Operational Role:
     Auto-discovers Python packages under src/ (overlaying optional overrides from
-    config/readme_gen.toml), supports syncing the manifest on disk via
-    --sync-manifest, resolves exact or prefix-scoped targets, renders standardized
-    Markdown with an embedded SHA-256 integrity tag, skips unchanged files unless
-    -f/--force is set, auto-updates unmodified generated files, and prompts before
-    overwriting hand-edited READMEs.
+    config/readme_gen.toml or GDT config), supports syncing the manifest on disk
+    via --sync-manifest, resolves exact or prefix-scoped targets, renders
+    standardized Markdown with an embedded SHA-256 integrity tag, skips unchanged
+    files unless -f/--force is set, auto-updates unmodified generated files,
+    honors --no-prompts in non-interactive runs, and prompts before overwriting
+    hand-edited READMEs.
 
 Functions:
     compute_content_hash: Compute a short SHA-256 digest for rendered Markdown.
@@ -27,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -37,7 +39,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MANDATORY_EXCLUSIONS, resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.0.2+build.3"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -176,7 +178,7 @@ def sync_manifest_file(manifest_path: Path, packages: list[dict[str, Any]]) -> P
     """Write or update a readme_gen.toml manifest from discovered/merged packages."""
     lines: list[str] = [
         f"# Path: {manifest_path.as_posix()}",
-        "# Auto-synced by gen_desk_tools.readme_gen (gdrm --sync-manifest).",
+        "# Auto-synced by gen_desk_tools.readme_gen (gd-readme --sync-manifest).",
         "",
     ]
     for pkg in packages:
@@ -336,7 +338,7 @@ def generate_package_readme(pkg_info: dict[str, Any], root_path: Path) -> str:
     else:
         lines.append("Direct submodule imports supported.")
 
-    lines.extend(["", "---", "Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`)."])
+    lines.extend(["", "---", "Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`)."])
     body = "\n".join(lines)
     digest = compute_content_hash(body)
     return f"{body}\n<!-- gdrm-hash: {digest} -->\n"
@@ -373,6 +375,7 @@ def _decide_readme_action(
     new_content: str,
     *,
     force: bool,
+    no_prompts: bool,
     overwrite_all: bool,
     logger: logging.Logger,
 ) -> tuple[str, bool]:
@@ -387,6 +390,10 @@ def _decide_readme_action(
 
     if overwrite_all or is_unmodified_generated_readme(existing_content):
         return "write", overwrite_all
+
+    if no_prompts:
+        logger.info("[SKIP] Non-interactive mode (--no-prompts): %s", readme_file)
+        return "skip", overwrite_all
 
     decision = prompt_overwrite(readme_file)
     if decision == "n":
@@ -403,6 +410,7 @@ def _write_package_readmes(
     root_path: Path,
     *,
     force: bool,
+    no_prompts: bool,
     logger: logging.Logger,
 ) -> int:
     """Render and atomically write README.md files.
@@ -424,6 +432,7 @@ def _write_package_readmes(
             readme_file,
             readme_content,
             force=force,
+            no_prompts=no_prompts,
             overwrite_all=overwrite_all,
             logger=logger,
         )
@@ -441,12 +450,13 @@ def _write_package_readmes(
 def _resolve_manifest_path(
     resolved_root: Path,
     cfg: dict[str, Any],
-    packages_config: Path | None,
+    packages_config: Path | None = None,
 ) -> Path:
-    """Resolve the active readme_gen.toml path from CLI, project config, or config/ default."""
+    """Resolve the active readme_gen.toml path from GDT config or config/ default."""
     if packages_config is not None:
         return packages_config
-    configured = str(cfg.get("readme_gen", {}).get("manifest", "")).strip()
+    readme_cfg = cfg.get("readme_gen", {})
+    configured = str(readme_cfg.get("manifest") or readme_cfg.get("config") or "").strip()
     if configured:
         candidate = Path(configured)
         return candidate if candidate.is_absolute() else (resolved_root / candidate)
@@ -457,8 +467,10 @@ def run(
     target: str | None = None,
     *,
     force: bool = False,
+    no_prompts: bool = False,
     verbose: bool = False,
     debug: bool = False,
+    quiet: bool = False,
     root_dir: Path | None = None,
     project: str | None = None,
     config_path: Path | None = None,
@@ -475,10 +487,17 @@ def run(
         )
         cfg = load_gdt_config(root_dir=resolved_root, config_path=config_path, project=project)
     except Exception as exc:
-        print(f"[ERROR] Failed to load GDT configuration: {exc}")
+        print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)
         return 1
 
-    logger = setup_tool_logger("gdrm", resolved_root, cfg, verbose=verbose, debug=debug)
+    logger = setup_tool_logger(
+        "gd-readme",
+        resolved_root,
+        cfg,
+        verbose=verbose,
+        debug=debug,
+        quiet=quiet,
+    )
     manifest_path = _resolve_manifest_path(resolved_root, cfg, packages_config)
 
     # --- Load Optional Manifest & Auto-Discover Packages ---
@@ -506,6 +525,12 @@ def run(
 
     # --- Generate Documentation ---
     logger.info("Beginning automated dynamic README generation...")
-    exit_code = _write_package_readmes(packages, effective_root, force=force, logger=logger)
+    exit_code = _write_package_readmes(
+        packages,
+        effective_root,
+        force=force,
+        no_prompts=no_prompts,
+        logger=logger,
+    )
     logger.info("Dynamic README generation complete.")
     return exit_code

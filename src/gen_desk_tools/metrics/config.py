@@ -5,8 +5,8 @@ Layered configuration loader for gd_metrics with 4-tier diagnostic logging.
 Operational Role:
     Resolves runtime telemetry settings across layered TOML sources
     (pyproject.toml -> gen_desk_tools.toml registry -> project config/metrics.toml
-    -> optional custom TOML file), GDA_METRICS_* environment variables, and
-    explicit CLI overrides—producing immutable MetricsConfig and BatchDefinition
+    -> optional GDA_METRICS_CONFIG override), GDA_METRICS_* environment variables,
+    and explicit CLI overrides—producing immutable MetricsConfig and BatchDefinition
     records for downstream collectors and exporters.
 
 Classes:
@@ -31,7 +31,7 @@ from typing import Any
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.0.2+build.5"
 
 __all__ = [
     "BatchDefinition",
@@ -76,6 +76,20 @@ _VALID_ENV_KEYS = frozenset(
         "GDA_METRICS_SHEET_ID",
         "GDA_METRICS_SHEET_URL",
         "GDA_METRICS_GOOGLE_CREDS",
+    }
+)
+_GDT_REGISTRY_SECTIONS = frozenset(
+    {
+        "projects",
+        "default_project",
+        "workspace",
+        "logging",
+        "code_domains",
+        "backup_routing",
+        "retention",
+        "script_importer",
+        "metrics",
+        "readme_gen",
     }
 )
 
@@ -269,12 +283,16 @@ def _apply_registry_metrics_overlay(
     return merged_metrics
 
 
-def _resolve_workspace_root_arg(workspace_root: Path | None, project: str | None) -> Path:
-    """Resolve the active workspace root from explicit root, --project, or cwd."""
+def _resolve_workspace_root_arg(
+    workspace_root: Path | None,
+    project: str | None,
+    config_path: Path | None = None,
+) -> Path:
+    """Resolve the active workspace root from explicit root, --project/--config, or cwd."""
     if workspace_root is not None:
         return workspace_root.resolve()
-    if project is not None:
-        return resolve_project_root(project=project)
+    if project is not None or config_path is not None:
+        return resolve_project_root(project=project, config_path=config_path)
     return Path.cwd().resolve()
 
 
@@ -321,30 +339,45 @@ def _merge_base_toml_layers(
     return ws_cfg, merged_metrics, tool_config_path
 
 
+def _is_gdt_registry_toml(data: Mapping[str, Any]) -> bool:
+    """Return True when a TOML file uses GDT registry/config top-level sections."""
+    return any(section in data for section in _GDT_REGISTRY_SECTIONS)
+
+
+def _load_cli_override_data(config_path: Path | None) -> dict[str, Any] | None:
+    """Validate and parse an explicit --config TOML file before layered merging."""
+    if config_path is None:
+        return None
+    if not config_path.exists():
+        msg = f"Explicit config file not found: {config_path}"
+        logger.error(msg)
+        raise FileNotFoundError(msg)
+    return _read_toml_file(config_path)
+
+
 def _apply_explicit_config_layer(
     merged_metrics: dict[str, Any],
     config_path: Path | None,
+    cli_data: dict[str, Any] | None,
     environ: Mapping[str, str],
     default_path: Path,
 ) -> tuple[dict[str, Any], Path]:
-    """Load and merge an explicit CLI or GDA_METRICS_CONFIG override file if provided."""
-    explicit_path = config_path
-    if explicit_path is None:
-        env_cfg = environ.get("GDA_METRICS_CONFIG", "").strip()
-        explicit_path = Path(env_cfg) if env_cfg else None
+    """Merge direct metrics --config data or an explicit GDA_METRICS_CONFIG file."""
+    if config_path is not None and cli_data is not None and not _is_gdt_registry_toml(cli_data):
+        return deep_merge(merged_metrics, cli_data), config_path
 
-    if explicit_path is None:
+    env_cfg = environ.get("GDA_METRICS_CONFIG", "").strip()
+    if not env_cfg:
         return merged_metrics, default_path
 
+    explicit_path = Path(env_cfg)
     if not explicit_path.exists():
         msg = f"Explicit config file not found: {explicit_path}"
         logger.error(msg)
         raise FileNotFoundError(msg)
 
     custom_data = _read_toml_file(explicit_path)
-    if custom_data:
-        merged_metrics = deep_merge(merged_metrics, custom_data)
-    return merged_metrics, explicit_path
+    return deep_merge(merged_metrics, custom_data), explicit_path
 
 
 def _parse_coverage_gates(merged_metrics: Mapping[str, Any]) -> dict[str, float]:
@@ -379,25 +412,26 @@ def load_config(
     Precedence (lowest to highest):
         1. Workspace pyproject.toml & core GDT defaults ([tool.gen_desk_tools])
         2. Package root src/gen_desk_tools/gen_desk_tools.toml
-        3. Tool level config/metrics.toml
-        4. Multi-project registry [projects.<name>.metrics] overrides
-        5. Optional manual TOML override (config_path or GDA_METRICS_CONFIG)
+        3. Tool level config/metrics.toml (or [metrics] config path in GDT config)
+        4. Multi-project registry [projects.<name>.metrics] & --config GDT overrides
+        5. Optional GDA_METRICS_CONFIG override file
         6. GDA_METRICS_* environment variables & explicit CLI override arguments
     """
-    # --- Layer 0: Resolve Root & Validate Environment Keys ---
-    root = _resolve_workspace_root_arg(workspace_root, project)
+    # --- Layer 0: Validate Explicit Config Path, Root & Environment Keys ---
+    cli_data = _load_cli_override_data(config_path)
+    root = _resolve_workspace_root_arg(workspace_root, project, config_path)
     environ = os.environ if env is None else env
     logger.info("Loading gd_metrics configuration for workspace: %s", root)
     _validate_env_keys(environ)
 
     # --- Layers 1-5: Layered TOML & Explicit Override Resolution ---
-    gdt_cfg = load_gdt_config(root_dir=root, project=project)
+    gdt_cfg = load_gdt_config(root_dir=root, config_path=config_path, project=project)
     pyproject_data = _read_toml_file(root / "pyproject.toml")
     ws_cfg, merged_metrics, tool_config_path = _merge_base_toml_layers(
         root, gdt_cfg, pyproject_data
     )
     merged_metrics, resolved_config_path = _apply_explicit_config_layer(
-        merged_metrics, config_path, environ, tool_config_path
+        merged_metrics, config_path, cli_data, environ, tool_config_path
     )
     logger.log(VERBOSE, "Active metrics config path resolved to: %s", resolved_config_path)
 

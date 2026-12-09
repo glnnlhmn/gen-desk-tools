@@ -6,6 +6,7 @@ Unit, regression, and integration tests for gen_desk_tools.coverage_gaps.cli and
 from __future__ import annotations
 
 import importlib
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -15,7 +16,7 @@ import pytest
 
 from gen_desk_tools.coverage_gaps import cli
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -25,18 +26,16 @@ __version__ = "1.0.2+build.1"
 
 @pytest.mark.smoke
 @pytest.mark.unit
-def test_build_parser_parses_file_path_gap_and_optional_flags() -> None:
-    """Verify build_parser registers file_path, gap, -g, -o, and core flags."""
+def test_build_parser_parses_file_path_gap_and_common_flags() -> None:
+    """Verify build_parser registers file_path, gap, -g, and universal core flags."""
     parser = cli.build_parser()
-    args = parser.parse_args(
-        ["src/mod.py", "1-5", "-g", "2->4", "-o", "custom_reports", "--root", "/repo"]
-    )
+    args = parser.parse_args(["src/mod.py", "1-5", "-g", "2->4", "--root", "/repo", "-q"])
 
     assert args.file_path == "src/mod.py"
     assert args.gap == "1-5"
     assert args.flag_gap == "2->4"
-    assert args.output_dir == "custom_reports"
     assert args.root == Path("/repo")
+    assert args.quiet is True
 
 
 @pytest.mark.integration
@@ -44,7 +43,7 @@ def test_run_writes_report_and_returns_zero(
     gdt_workspace: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify run() extracts lines using -g override and default configured reports_dir."""
+    """Verify run() extracts lines using -g override into configured reports_dir."""
     src_file = gdt_workspace / "src" / "gen_desk_tools" / "demo.py"
     src_file.write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
     parser = cli.build_parser()
@@ -58,7 +57,28 @@ def test_run_writes_report_and_returns_zero(
     out = capsys.readouterr().out
     assert code == 0
     assert "Number of lines output: 2" in out
-    assert (gdt_workspace / "reports" / "Coverage Gap + demo.py + 1-2.txt").is_file()
+    reports = list((gdt_workspace / "reports").glob("gd-gaps_*.txt"))
+    assert len(reports) == 1
+    assert re.match(r"^gd-gaps_\d{8}_\d{6}\.txt$", reports[0].name)
+
+
+@pytest.mark.integration
+def test_run_quiet_suppresses_stdout_while_writing_report(
+    gdt_workspace: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify -q/--quiet suppresses stdout summary lines on successful extraction."""
+    src_file = gdt_workspace / "src" / "gen_desk_tools" / "quiet_demo.py"
+    src_file.write_text("x = 10\n", encoding="utf-8")
+    parser = cli.build_parser()
+
+    code = cli.run(
+        parser.parse_args(["--root", str(gdt_workspace), "src/gen_desk_tools/quiet_demo.py", "-q"])
+    )
+
+    assert code == 0
+    assert capsys.readouterr().out == ""
+    assert len(list((gdt_workspace / "reports").glob("gd-gaps_*.txt"))) == 1
 
 
 # ==========================================================================

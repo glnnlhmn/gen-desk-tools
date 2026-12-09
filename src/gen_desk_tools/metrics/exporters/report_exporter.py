@@ -4,9 +4,10 @@ Local UTF-8 JSON report exporter for gd_metrics telemetry snapshots.
 
 Operational Role:
     Serializes the nine-tab telemetry payload dictionary along with UTC
-    generation metadata and active scopes atomically into gd_metrics_report.json
-    inside the configured local report directory via gen_desk_tools.core, with
-    4-tier diagnostic logging and Windows/Google Drive file-lock retry handling.
+    generation metadata and active scopes atomically into a timestamped
+    gd-metrics JSON snapshot inside the configured local report directory
+    via gen_desk_tools.core, with 4-tier diagnostic logging and
+    Windows/Google Drive file-lock retry handling.
 
 Functions:
     write_local_json_report: Write all telemetry tab matrices to a JSON file.
@@ -24,10 +25,10 @@ from typing import Any
 
 from gen_desk_tools.core.backup import atomic_write_text as atomic_write_text
 from gen_desk_tools.core.logging import VERBOSE
-from gen_desk_tools.core.workspace import resolve_report_path
+from gen_desk_tools.core.workspace import build_report_filename, resolve_report_path
 from gen_desk_tools.metrics.config import MetricsConfig
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = ["atomic_write_text", "write_local_json_report"]
 
@@ -43,17 +44,24 @@ def write_local_json_report(
     """Write all telemetry tab matrices atomically to a local UTF-8 JSON snapshot.
 
     Creates config.local_report_dir if it does not already exist and returns
-    the written gd_metrics_report.json path. Retries transient
-    PermissionError locks (such as WinError 32 on Windows/Google Drive)
-    before logging an ERROR and re-raising.
+    the written report path. Retries transient PermissionError locks (such as
+    WinError 32 on Windows/Google Drive) before logging an ERROR and re-raising.
     """
     logger.info("Starting local JSON report export across %d tab(s)", len(payloads))
 
     # --- Resolve Report Path & Serialize Snapshot ---
+    scope_part = config.scopes[0] if len(config.scopes) == 1 and config.scopes[0] != "all" else None
+    batch_part = config.batch_filter[0] if len(config.batch_filter) == 1 else None
+    filename = build_report_filename(
+        "gd-metrics",
+        scope=scope_part,
+        batch=batch_part,
+        ext="json",
+    )
     out_path = resolve_report_path(
         config.workspace_root,
         {},
-        "gd_metrics_report.json",
+        filename,
         override_dir=config.local_report_dir,
     )
     logger.log(VERBOSE, "Resolved local JSON report path: %s", out_path)

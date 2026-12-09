@@ -26,7 +26,7 @@ from gen_desk_tools.menu import (
     run_menu,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 
 def _make_system_exit(code: Any) -> Callable[[list[str] | None], None]:
@@ -68,6 +68,20 @@ def test_run_menu_starts_and_exits_cleanly_on_zero(
 
 
 @pytest.mark.integration
+def test_run_menu_quiet_suppresses_banners_and_exit_notice(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify run_menu suppresses menu banners and exit message when --quiet is active."""
+    monkeypatch.setattr("builtins.input", lambda _: "0")
+    args = build_parser().parse_args(["--root", str(tmp_path), "--quiet"])
+
+    assert run_menu(args) == 0
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.integration
 def test_main_and_module_entrypoint_delegate_to_run_menu(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -78,10 +92,12 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
         main(["--root", str(tmp_path)])
     assert exc_info.value.code == 0
 
-    with patch("sys.argv", ["gd-menu", "--root", str(tmp_path)]):
-        with pytest.raises(SystemExit) as mod_exc:
-            runpy.run_module("gen_desk_tools.__main__", run_name="__main__")
-        assert mod_exc.value.code == 0
+    with (
+        patch("sys.argv", ["gd-menu", "--root", str(tmp_path)]),
+        pytest.raises(SystemExit) as mod_exc,
+    ):
+        runpy.run_module("gen_desk_tools.__main__", run_name="__main__")
+    assert mod_exc.value.code == 0
 
     mod = importlib.import_module("gen_desk_tools.__main__")
     assert mod.__name__ == "gen_desk_tools.__main__"
@@ -89,36 +105,44 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Parser --scope alias, default project on --root, and session argv.
+# Note: Parser --scope/--include-tests flags, default project, and session argv.
 # ==========================================================================
 
 
 @pytest.mark.unit
-def test_build_parser_accepts_scope_alias_and_reports_dir() -> None:
-    """Verify build_parser accepts --scope alongside --project and --reports-dir."""
+def test_build_parser_accepts_scope_and_include_tests() -> None:
+    """Verify build_parser accepts --scope and --include-tests alongside --project."""
     args = build_parser().parse_args(
-        ["--project", "gen-desk-tools", "--scope", "gda", "--reports-dir", "gtemp"]
+        ["--project", "gen-desk-tools", "--scope", "gda", "--include-tests"]
     )
     assert args.project == "gen-desk-tools"
-    assert args.mode == "gda"
-    assert args.reports_dir == Path("gtemp")
+    assert args.scope == "gda"
+    assert args.include_tests is True
 
 
 @pytest.mark.unit
 def test_menu_session_common_argv_propagates_and_omits_optional_flags(tmp_path: Path) -> None:
-    """Verify MenuSession.common_argv includes or omits optional flags accurately."""
+    """Verify MenuSession.common_argv propagates root/config and mutually exclusive verbosity."""
     cfg_file = tmp_path / "gdt.toml"
-    full_session = MenuSession(
+    debug_session = MenuSession(
         root=tmp_path,
         config_path=cfg_file,
         verbose=True,
         debug=True,
     )
-    full_argv = full_session.common_argv()
-    assert "--root" in full_argv and str(tmp_path) in full_argv
-    assert "--config" in full_argv and str(cfg_file) in full_argv
-    assert "--verbose" in full_argv
-    assert "--debug" in full_argv
+    debug_argv = debug_session.common_argv()
+    assert "--root" in debug_argv and str(tmp_path) in debug_argv
+    assert "--config" in debug_argv and str(cfg_file) in debug_argv
+    assert "--debug" in debug_argv
+    assert "--verbose" not in debug_argv
+
+    verbose_session = MenuSession(root=tmp_path, verbose=True)
+    assert "--verbose" in verbose_session.common_argv()
+
+    quiet_session = MenuSession(root=tmp_path, quiet=True, verbose=True)
+    quiet_argv = quiet_session.common_argv()
+    assert "--quiet" in quiet_argv
+    assert "--verbose" not in quiet_argv
 
     minimal_session = MenuSession(root=tmp_path)
     assert minimal_session.common_argv() == ["--root", str(tmp_path)]
@@ -259,7 +283,7 @@ def test_run_menu_returns_one_on_invalid_workspace_root(
     """Verify run_menu prints an error and returns 1 when the workspace root is missing."""
     bad_args = build_parser().parse_args(["--root", str(tmp_path / "does_not_exist")])
     assert run_menu(bad_args) == 1
-    assert "[ERROR] Failed to load GDT configuration" in capsys.readouterr().out
+    assert "[ERROR] Failed to load GDT configuration" in capsys.readouterr().err
 
 
 @pytest.mark.regression
@@ -282,4 +306,4 @@ def test_init_session_rejects_conflicting_root_and_project(
     )
 
     assert _init_session(args) is None
-    assert "Conflicting --root" in capsys.readouterr().out
+    assert "Conflicting --root" in capsys.readouterr().err

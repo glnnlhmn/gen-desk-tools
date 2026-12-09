@@ -3,11 +3,12 @@
 Workspace root discovery, POSIX path normalization, file discovery, and path routing.
 
 Operational Role:
-    Provides cross-platform path resolution primitives and canonical subsystem
-    target mappings shared across all GenDesk Tools subpackages so Windows and
-    POSIX environments evaluate workspace boundaries, relative paths,
-    out-of-root operational directories, exclusion-aware file discovery, and
-    report output directories identically.
+    Provides cross-platform path resolution primitives, canonical subsystem
+    target mappings, and standardized timestamped report filename formatting
+    shared across all GenDesk Tools subpackages so Windows and POSIX
+    environments evaluate workspace boundaries, relative paths, out-of-root
+    operational directories, exclusion-aware file discovery, and report output
+    paths identically.
 
 Functions:
     resolve_workspace_root: Locate the canonical workspace root directory.
@@ -15,20 +16,23 @@ Functions:
     to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
     ensure_within_root: Resolve a path and verify it does not escape the workspace root.
     iter_workspace_files: Return sorted files under a path excluding cache/VCS dirs.
+    build_report_filename: Format <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>.
     resolve_report_path: Resolve a report output path under the configured reports_dir.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
     "MODE_TARGETS",
+    "build_report_filename",
     "ensure_within_root",
     "iter_workspace_files",
     "resolve_operational_dir",
@@ -185,6 +189,34 @@ def iter_workspace_files(
         if _matches_workspace_file(item, target, suffixes, exclusions)
     ]
     return tuple(sorted(found))
+
+
+def build_report_filename(
+    program: str,
+    *,
+    scope: str | None = None,
+    batch: str | None = None,
+    ext: str = "txt",
+    timestamp: datetime | None = None,
+) -> str:
+    """Build a standardized timestamped report filename.
+
+    Format: <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>
+    """
+    clean_prog = program.strip()
+    if not clean_prog:
+        raise ValueError("Report program name must not be empty.")
+
+    stamp = (timestamp or datetime.now()).strftime("%Y%m%d_%H%M%S")
+    parts = [clean_prog]
+    if scope and scope.strip():
+        parts.append(scope.strip())
+    if batch and batch.strip():
+        parts.append(batch.strip())
+    parts.append(stamp)
+
+    clean_ext = ext.lstrip(".") or "txt"
+    return f"{'_'.join(parts)}.{clean_ext}"
 
 
 def resolve_report_path(

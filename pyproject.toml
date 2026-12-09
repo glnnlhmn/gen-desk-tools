@@ -41,14 +41,15 @@ all = [
 
 # --- 2.2 Console Script Entrypoints ---
 [project.scripts]
-gdb = "gen_desk_tools.backup_mgr.cli:main"
-gd-gaps = "gen_desk_tools.coverage_gaps.cli:main"
-gdradon = "gen_desk_tools.radon_report.cli:main"
-gd-struct = "gen_desk_tools.structure.cli:main"
-gdrm = "gen_desk_tools.readme_gen.cli:main"
-gd-metrics = "gen_desk_tools.metrics.cli:main"
-gsi = "gen_desk_tools.script_importer.cli:main"
 gd-menu = "gen_desk_tools.menu:main"
+gd-import = "gen_desk_tools.script_importer.cli:main"
+gsi = "gen_desk_tools.script_importer.cli:main"
+gd-backup = "gen_desk_tools.backup_mgr.cli:main"
+gd-metrics = "gen_desk_tools.metrics.cli:main"
+gd-radon = "gen_desk_tools.radon_report.cli:main"
+gd-struct = "gen_desk_tools.structure.cli:main"
+gd-readme = "gen_desk_tools.readme_gen.cli:main"
+gd-gaps = "gen_desk_tools.coverage_gaps.cli:main"
 
 # ------------------------------------------------------------------------------
 # 3. PACKAGE DISCOVERY
@@ -75,12 +76,12 @@ extend-exclude = [
 # --- 4.1 Lint Rules & Import Sorting ---
 [tool.ruff.lint]
 select = [
-    "E",  # pycodestyle errors
-    "W",  # pycodestyle warnings
-    "F",  # Pyflakes (syntax/unused variables/missing imports)
-    "I",  # isort (clean, deterministic import sorting)
-    "UP", # pyupgrade (modern Python 3.13 syntax upgrades)
-    "B",  # flake8-bugbear (common design bugs and antipatterns)
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes (syntax/unused variables/missing imports)
+    "I",    # isort (clean, deterministic import sorting)
+    "UP",   # pyupgrade (modern Python 3.13 syntax upgrades)
+    "B",    # flake8-bugbear (common design bugs and antipatterns)
 ]
 ignore = [
     "E501", # Line length violations (handled directly by ruff format)

@@ -3,10 +3,9 @@
 Command-line interface entrypoint for GenDesk Structure (gd-struct).
 
 Operational Role:
-    Registers shared gen_desk_tools.core CLI flags alongside target scope/mode
-    flags (--scope/-m/--mode, --gd, --gen-desk, --gd-tools, -s/--system, --cli,
-    --src, -a/--all, -g/--git), -t/--tests, -l/--level (default 7), and
-    --reports-dir.
+    Registers universal gen_desk_tools.core CLI flags alongside target scope
+    flags (--scope, --gd, --gen-desk, --gd-tools, -s/--system, --cli, --src,
+    -a/--all, -g/--git), --include-tests, and -l/--level (default 7).
 
 Functions:
     build_parser: Construct the ArgumentParser for gd-struct.
@@ -20,7 +19,6 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 from gen_desk_tools.core.cli import add_common_args
@@ -28,7 +26,7 @@ from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.workspace import MODE_TARGETS, resolve_operational_dir
 from gen_desk_tools.structure.scanner import DEFAULT_MAX_DEPTH, generate_structure_report
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 __all__ = [
     "build_parser",
@@ -49,30 +47,28 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
         "--scope",
-        "-m",
-        "--mode",
-        dest="mode",
+        dest="scope",
         type=str,
         choices=sorted([*MODE_TARGETS, "all", "git"]),
-        help="Target subsystem scope/mode (defaults to project default_mode or gda).",
+        help="Target subsystem scope (defaults to project default_mode or gda).",
     )
     mode_group.add_argument(
         "--gd",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="gda",
         help="Scan src/gda (default).",
     )
     mode_group.add_argument(
         "--gen-desk",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="gen_desk",
         help="Scan src/gen_desk.",
     )
     mode_group.add_argument(
         "--gd-tools",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="gd_tools",
         help="Scan src/gen_desk_tools.",
@@ -80,21 +76,21 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "-s",
         "--system",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="system",
         help="Scan src/system.",
     )
     mode_group.add_argument(
         "--cli",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="cli",
         help="Scan src/cli.",
     )
     mode_group.add_argument(
         "--src",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="src",
         help="Scan all of src/.",
@@ -102,7 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "-a",
         "--all",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="all",
         help="Scan entire workspace (excluding mandatory cache/VCS dirs).",
@@ -110,15 +106,14 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "-g",
         "--git",
-        dest="mode",
+        dest="scope",
         action="store_const",
         const="git",
         help="Scan all workspace files not ignored by .gitignore.",
     )
 
     parser.add_argument(
-        "-t",
-        "--tests",
+        "--include-tests",
         action="store_true",
         help="Include matching tests/ directory alongside source targets.",
     )
@@ -129,19 +124,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_DEPTH,
         help=f"Maximum directory depth (default: {DEFAULT_MAX_DEPTH}).",
     )
-    parser.add_argument(
-        "--reports-dir",
-        type=Path,
-        default=None,
-        help="Destination directory for report output (defaults to config workspace.reports_dir).",
-    )
     return parser
 
 
 def resolve_mode(args: argparse.Namespace, cfg: Mapping[str, Any] | None = None) -> str:
-    """Return the selected mode, defaulting to project default_mode or 'gda'."""
-    if args.mode:
-        return str(args.mode)
+    """Return the selected scope/mode, defaulting to project default_mode or 'gda'."""
+    if args.scope:
+        return str(args.scope)
     return str((cfg or {}).get("default_mode", "gda"))
 
 
@@ -158,19 +147,13 @@ def run(args: argparse.Namespace) -> int:
         print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)
         return 1
 
-    reports_dir = resolve_operational_dir(
-        root,
-        cfg,
-        "reports_dir",
-        "reports",
-        override_dir=args.reports_dir,
-    )
+    reports_dir = resolve_operational_dir(root, cfg, "reports_dir", "reports")
     mode = resolve_mode(args, cfg)
 
     try:
         report_file, lines_count = generate_structure_report(
             mode=mode,
-            include_tests=bool(args.tests),
+            include_tests=bool(args.include_tests),
             workspace_root=root,
             reports_dir=reports_dir,
             max_depth=int(args.level),
@@ -180,8 +163,9 @@ def run(args: argparse.Namespace) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Number of lines output: {lines_count}")
-    print(f"Report file created: {report_file.as_posix()}")
+    if not args.quiet:
+        print(f"Number of lines output: {lines_count}")
+        print(f"Report file created: {report_file.as_posix()}")
     return 0
 
 
