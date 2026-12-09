@@ -18,7 +18,7 @@ First-class code quality, coverage, and test suite telemetry package.
 | Module        | Version         | Canonical Description                                                       |
 | :------------ | :-------------- | :-------------------------------------------------------------------------- |
 | `cli.py`      | `1.0.2+build.2` | Command-line interface and 7-stage pipeline orchestrator for gd-metrics.    |
-| `config.py`   | `1.0.2+build.5` | Layered configuration loader for gd_metrics with 4-tier diagnostic logging. |
+| `config.py`   | `1.0.2+build.6` | Layered configuration loader for gd_metrics with 4-tier diagnostic logging. |
 | `progress.py` | `1.0.2+build.2` | Real-time stage and file progress reporter for gd_metrics.                  |
 
 ## Public Exports & Consumption Contract
@@ -26,4 +26,4 @@ Exports: `BatchDefinition`, `MetricsConfig`, `ProgressReporter`, `__version__`, 
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 163752ecd247f0c4 -->
+<!-- gdrm-hash: 6b55f4ea41977f3a -->

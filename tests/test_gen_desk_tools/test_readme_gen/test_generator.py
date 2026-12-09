@@ -5,7 +5,6 @@ Unit, regression, and integration tests for gen_desk_tools.readme_gen.generator.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -27,15 +26,7 @@ from gen_desk_tools.readme_gen.generator import (
     sync_manifest_file,
 )
 
-__version__ = "1.0.2+build.2"
-
-
-def _close_gdrm_logger() -> None:
-    """Detach and close gdrm logger handlers to prevent Windows tmp_path locks."""
-    logger = logging.getLogger("gdrm")
-    for handler in list(logger.handlers):
-        handler.close()
-        logger.removeHandler(handler)
+__version__ = "1.0.2+build.3"
 
 
 def _write_manifest(manifest_path: Path, packages_toml: str) -> None:
@@ -72,10 +63,7 @@ def test_run_generates_hashed_readme_from_manifest(gdt_workspace: Path) -> None:
         'quality_gate = "100.0%"\n',
     )
 
-    try:
-        exit_code = run(root_dir=gdt_workspace, packages_config=manifest, verbose=True)
-    finally:
-        _close_gdrm_logger()
+    exit_code = run(root_dir=gdt_workspace, packages_config=manifest, verbose=True)
 
     readme = pkg_dir / "README.md"
     assert exit_code == 0
@@ -301,20 +289,16 @@ def test_run_returns_one_on_config_or_manifest_failure(gdt_workspace: Path) -> N
     )
     assert code_bad_cfg == 1
 
-    try:
-        code_bad_manifest = run(
-            root_dir=gdt_workspace,
-            packages_config=gdt_workspace / "missing_packages.toml",
-        )
-    finally:
-        _close_gdrm_logger()
-
+    code_bad_manifest = run(
+        root_dir=gdt_workspace,
+        packages_config=gdt_workspace / "missing_packages.toml",
+    )
     assert code_bad_manifest == 1
 
 
 # ==========================================================================
 # GROUP 5: Filesystem, CLI & Integration
-# Note: Unchanged skip, hash auto-update, hand-edit prompting, and auto root discovery.
+# Note: Unchanged skip, hash auto-update, hand-edit prompting, and root protection.
 # ==========================================================================
 
 
@@ -348,13 +332,10 @@ def test_run_skips_unchanged_and_auto_updates_unmodified_generated_readme(
     monkeypatch.setattr(core_config, "find_registry_file", lambda start_dir=None: None)
     monkeypatch.chdir(gdt_workspace)
 
-    try:
-        assert run(packages_config=manifest) == 0
-        assert run(packages_config=manifest) == 0
-        mod.write_text('"""V2 summary."""\n__version__ = "1.0.0+build.2"\n', encoding="utf-8")
-        assert run(packages_config=manifest) == 0
-    finally:
-        _close_gdrm_logger()
+    assert run(packages_config=manifest) == 0
+    assert run(packages_config=manifest) == 0
+    mod.write_text('"""V2 summary."""\n__version__ = "1.0.0+build.2"\n', encoding="utf-8")
+    assert run(packages_config=manifest) == 0
 
     assert "1.0.0+build.2" in (pkg_dir / "README.md").read_text(encoding="utf-8")
 
@@ -364,9 +345,9 @@ def test_run_hand_edited_readme_prompt_decisions_yes_skip_all_and_quit(
     gdt_workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify hand-edited READMEs prompt and honor 'y', 'n', 'a', and 'q'."""
-    pkg_1 = gdt_workspace / "src" / "p1"
-    pkg_2 = gdt_workspace / "src" / "p2"
+    """Verify hand-edited subpackage READMEs prompt and honor 'y', 'n', 'a', and 'q'."""
+    pkg_1 = gdt_workspace / "src" / "gda" / "p1"
+    pkg_2 = gdt_workspace / "src" / "gda" / "p2"
     pkg_1.mkdir(parents=True)
     pkg_2.mkdir(parents=True)
     (pkg_1 / "README.md").write_text("# Hand-edited 1\n", encoding="utf-8")
@@ -375,50 +356,55 @@ def test_run_hand_edited_readme_prompt_decisions_yes_skip_all_and_quit(
     manifest = gdt_workspace / "packages.toml"
     _write_manifest(
         manifest,
-        '[[packages]]\npath = "src/p1"\ntitle = "P1"\nrole = "R"\n'
+        '[[packages]]\npath = "src/gda/p1"\ntitle = "P1"\nrole = "R"\n'
         'test_path = "t"\nquality_gate = "100%"\n'
-        '[[packages]]\npath = "src/p2"\ntitle = "P2"\nrole = "R"\n'
+        '[[packages]]\npath = "src/gda/p2"\ntitle = "P2"\nrole = "R"\n'
         'test_path = "t"\nquality_gate = "100%"\n',
     )
 
-    try:
-        # Decline first ('n'), then abort on second ('q')
-        choices = iter(["n", "q"])
-        monkeypatch.setattr("builtins.input", lambda _p: next(choices))
-        assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
-        assert (pkg_1 / "README.md").read_text(encoding="utf-8") == "# Hand-edited 1\n"
-        assert (pkg_2 / "README.md").read_text(encoding="utf-8") == "# Hand-edited 2\n"
+    # Decline first ('n'), then abort on second ('q')
+    choices = iter(["n", "q"])
+    monkeypatch.setattr("builtins.input", lambda _p: next(choices))
+    assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
+    assert (pkg_1 / "README.md").read_text(encoding="utf-8") == "# Hand-edited 1\n"
+    assert (pkg_2 / "README.md").read_text(encoding="utf-8") == "# Hand-edited 2\n"
 
-        # Accept first ('y') only, then decline second ('n')
-        choices_yn = iter(["y", "n"])
-        monkeypatch.setattr("builtins.input", lambda _p: next(choices_yn))
-        assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
-        assert "# P1" in (pkg_1 / "README.md").read_text(encoding="utf-8")
-        assert (pkg_2 / "README.md").read_text(encoding="utf-8") == "# Hand-edited 2\n"
+    # Accept first ('y') only, then decline second ('n')
+    choices_yn = iter(["y", "n"])
+    monkeypatch.setattr("builtins.input", lambda _p: next(choices_yn))
+    assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
+    assert "# P1" in (pkg_1 / "README.md").read_text(encoding="utf-8")
+    assert (pkg_2 / "README.md").read_text(encoding="utf-8") == "# Hand-edited 2\n"
 
-        # Restore hand-edit on p1 and choose 'a' (all) -> overwrites both without re-prompting
-        (pkg_1 / "README.md").write_text("# Hand-edited 1 again\n", encoding="utf-8")
-        monkeypatch.setattr("builtins.input", lambda _p: "a")
-        assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
-        assert "# P1" in (pkg_1 / "README.md").read_text(encoding="utf-8")
-        assert "# P2" in (pkg_2 / "README.md").read_text(encoding="utf-8")
-    finally:
-        _close_gdrm_logger()
+    # Restore hand-edit on p1 and choose 'a' (all) -> overwrites both without re-prompting
+    (pkg_1 / "README.md").write_text("# Hand-edited 1 again\n", encoding="utf-8")
+    monkeypatch.setattr("builtins.input", lambda _p: "a")
+    assert run(root_dir=gdt_workspace, packages_config=manifest) == 0
+    assert "# P1" in (pkg_1 / "README.md").read_text(encoding="utf-8")
+    assert "# P2" in (pkg_2 / "README.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.unit
 def test_discover_packages_synthesizes_and_merges_overrides(tmp_path: Path) -> None:
-    """Verify discover_packages skips excluded dirs, normalizes paths, and ignores pathless entries."""
-    # No src/ directory returns only manifest overrides
-    assert discover_packages(tmp_path, manifest_packages=[{"path": "src/only_in_manifest"}]) == [
-        {"path": "src/only_in_manifest"}
-    ]
+    """Verify discover_packages skips roots/excluded dirs and merges manifest overrides."""
+    # No src/ directory returns only non-root manifest overrides
+    assert discover_packages(
+        tmp_path,
+        manifest_packages=[
+            {"path": "src/demo"},
+            {"path": "src/demo/only_in_manifest"},
+        ],
+    ) == [{"path": "src/demo/only_in_manifest"}]
 
-    pkg_a = tmp_path / "src" / "demo" / "alpha"
+    pkg_root = tmp_path / "src" / "demo"
+    pkg_root.mkdir(parents=True)
+    (pkg_root / "__init__.py").write_text('"""Top-level root."""\n', encoding="utf-8")
+
+    pkg_a = pkg_root / "alpha"
     pkg_a.mkdir(parents=True)
     (pkg_a / "__init__.py").write_text('"""Alpha docstring."""\n', encoding="utf-8")
 
-    pkg_b = tmp_path / "src" / "demo" / "beta"
+    pkg_b = pkg_root / "beta"
     pkg_b.mkdir(parents=True)
     (pkg_b / "__init__.py").write_text("x = 1\n", encoding="utf-8")
 
@@ -433,17 +419,19 @@ def test_discover_packages_synthesizes_and_merges_overrides(tmp_path: Path) -> N
     packages = discover_packages(
         tmp_path,
         manifest_packages=[
+            {"path": "src/demo", "title": "Protected Root"},
             {"path": r"src\demo\alpha\\", "title": "Custom Alpha"},
-            {"path": "src/extra_manifest_only", "title": "Extra"},
+            {"path": "src/demo/extra_manifest_only", "title": "Extra"},
             {"title": "Missing Path Ignored"},
         ],
     )
     by_path = {p["path"]: p for p in packages}
+    assert "src/demo" not in by_path
     assert by_path["src/demo/alpha"]["title"] == "Custom Alpha"
     assert by_path["src/demo/alpha"]["role"] == "Alpha docstring."
     assert by_path["src/demo/beta"]["role"] == "Architectural subsystem package."
     assert "src/.hidden" not in by_path
-    assert "src/extra_manifest_only" in by_path
+    assert "src/demo/extra_manifest_only" in by_path
 
     manifest_out = tmp_path / "config" / "readme_gen.toml"
     sync_manifest_file(manifest_out, packages)
@@ -476,17 +464,43 @@ def test_run_resolves_project_manifest_sync_and_force_overwrite(
     cfg_abs = {"readme_gen": {"manifest": str(abs_manifest)}}
     assert _resolve_manifest_path(gdt_workspace, cfg_abs, None) == abs_manifest
 
-    try:
-        assert run(root_dir=gdt_workspace, force=True, sync_manifest=True) == 0
-    finally:
-        _close_gdrm_logger()
+    assert run(root_dir=gdt_workspace, force=True, sync_manifest=True) == 0
 
     config_manifest = gdt_workspace / "config" / "readme_gen.toml"
     assert config_manifest.is_file()
     assert "# Package Documentation (src/gda/demo)" in readme.read_text(encoding="utf-8")
 
     config_manifest.unlink()
-    try:
-        assert run(root_dir=gdt_workspace, force=True) == 0
-    finally:
-        _close_gdrm_logger()
+    assert run(root_dir=gdt_workspace, force=True) == 0
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_run_protects_package_root_readme_even_under_force_and_sync_manifest(
+    gdt_workspace: Path,
+) -> None:
+    """Verify #53: top-level package root README.md is never overwritten or synced."""
+    pkg_root = gdt_workspace / "src" / "gen_desk_tools"
+    pkg_sub = pkg_root / "menu"
+    pkg_sub.mkdir(parents=True)
+    (pkg_root / "__init__.py").write_text('"""Root package."""\n', encoding="utf-8")
+    (pkg_sub / "__init__.py").write_text('"""Menu subpackage."""\n', encoding="utf-8")
+
+    root_readme = pkg_root / "README.md"
+    root_readme.write_text("# Hand-authored Root Overview\n", encoding="utf-8")
+
+    # Even with force=True, sync_manifest=True, or targeting src/gen_desk_tools directly:
+    assert run(root_dir=gdt_workspace, force=True, sync_manifest=True) == 0
+    assert root_readme.read_text(encoding="utf-8") == "# Hand-authored Root Overview\n"
+    assert (pkg_sub / "README.md").is_file()
+
+    _, synced = load_package_definitions(gdt_workspace / "config" / "readme_gen.toml")
+    assert all(entry["path"] != "src/gen_desk_tools" for entry in synced)
+
+    # Direct target against a package root with no subpackages still skips writing.
+    isolated_root = gdt_workspace / "src" / "standalone"
+    isolated_root.mkdir(parents=True)
+    isolated_readme = isolated_root / "README.md"
+    isolated_readme.write_text("# Keep Me\n", encoding="utf-8")
+    assert run(target="src/standalone", root_dir=gdt_workspace, force=True) == 0
+    assert isolated_readme.read_text(encoding="utf-8") == "# Keep Me\n"

@@ -31,13 +31,12 @@ from typing import Any
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.0.2+build.5"
+__version__ = "1.0.2+build.6"
 
 __all__ = [
     "BatchDefinition",
     "DEFAULT_CONFIG_REL_PATH",
     "DEFAULT_COVERAGE_GATES",
-    "DEFAULT_PACKAGE_CONFIG_REL_PATH",
     "MetricsConfig",
     "VALID_SCOPES",
     "load_config",
@@ -46,7 +45,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PACKAGE_CONFIG_REL_PATH = Path("src/gen_desk_tools/gen_desk_tools.toml")
+# Default project-relative path to the gd-metrics manifest.
 DEFAULT_CONFIG_REL_PATH = Path("config/metrics.toml")
 VALID_SCOPES = frozenset({"gda", "system", "cli", "gen_desk", "gd_tools", "all"})
 DEFAULT_COVERAGE_GATES: dict[str, float] = {
@@ -57,6 +56,7 @@ DEFAULT_COVERAGE_GATES: dict[str, float] = {
     "gd_tools": 100.0,
 }
 
+# Allowed keys under [telemetry] and recognized GDA_METRICS_* environment variables.
 _VALID_TELEMETRY_KEYS = frozenset(
     {
         "default_scopes",
@@ -78,6 +78,7 @@ _VALID_ENV_KEYS = frozenset(
         "GDA_METRICS_GOOGLE_CREDS",
     }
 )
+# Top-level sections that identify a GDT registry/config file vs a direct metrics TOML.
 _GDT_REGISTRY_SECTIONS = frozenset(
     {
         "projects",
@@ -313,19 +314,13 @@ def _merge_base_toml_layers(
     gdt_cfg: Mapping[str, Any],
     pyproject_data: Mapping[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], Path]:
-    """Merge pyproject, package TOML, tool metrics.toml, and registry metrics overlay."""
+    """Merge pyproject, tool config/metrics.toml, and registry metrics overlay."""
     ws_cfg: dict[str, Any] = dict(gdt_cfg.get("workspace", {}))
     merged_metrics: dict[str, Any] = {}
 
     pyproject_metrics = pyproject_data.get("tool", {}).get("gen_desk_tools", {}).get("metrics")
     if isinstance(pyproject_metrics, dict):
         merged_metrics = deep_merge(merged_metrics, pyproject_metrics)
-
-    pkg_data = _read_toml_file(root / DEFAULT_PACKAGE_CONFIG_REL_PATH)
-    if isinstance(pkg_data.get("workspace"), dict):
-        ws_cfg = deep_merge(ws_cfg, pkg_data["workspace"])
-    if isinstance(pkg_data.get("metrics"), dict):
-        merged_metrics = deep_merge(merged_metrics, pkg_data["metrics"])
 
     gdt_metrics_cfg = gdt_cfg.get("metrics")
     tool_config_path = _resolve_tool_config_path(root, gdt_metrics_cfg)
@@ -411,11 +406,10 @@ def load_config(
 
     Precedence (lowest to highest):
         1. Workspace pyproject.toml & core GDT defaults ([tool.gen_desk_tools])
-        2. Package root src/gen_desk_tools/gen_desk_tools.toml
-        3. Tool level config/metrics.toml (or [metrics] config path in GDT config)
-        4. Multi-project registry [projects.<name>.metrics] & --config GDT overrides
-        5. Optional GDA_METRICS_CONFIG override file
-        6. GDA_METRICS_* environment variables & explicit CLI override arguments
+        2. Tool level config/metrics.toml (or [metrics] config path in GDT config)
+        3. Multi-project registry [projects.<name>.metrics] & --config GDT overrides
+        4. Optional GDA_METRICS_CONFIG override file
+        5. GDA_METRICS_* environment variables & explicit CLI override arguments
     """
     # --- Layer 0: Validate Explicit Config Path, Root & Environment Keys ---
     cli_data = _load_cli_override_data(config_path)
@@ -424,7 +418,7 @@ def load_config(
     logger.info("Loading gd_metrics configuration for workspace: %s", root)
     _validate_env_keys(environ)
 
-    # --- Layers 1-5: Layered TOML & Explicit Override Resolution ---
+    # --- Layers 1-4: Layered TOML & Explicit Override Resolution ---
     gdt_cfg = load_gdt_config(root_dir=root, config_path=config_path, project=project)
     pyproject_data = _read_toml_file(root / "pyproject.toml")
     ws_cfg, merged_metrics, tool_config_path = _merge_base_toml_layers(
@@ -447,7 +441,7 @@ def load_config(
     registered_markers = _parse_markers(pyproject_data)
     gates = _parse_coverage_gates(merged_metrics)
 
-    # --- Layer 6: Resolve Scopes, Sync & Sheet Targets ---
+    # --- Layer 5: Resolve Scopes, Sync & Sheet Targets ---
     effective_scopes = _resolve_scopes(
         telemetry, environ, cli_scopes, project_scopes=project_scopes
     )

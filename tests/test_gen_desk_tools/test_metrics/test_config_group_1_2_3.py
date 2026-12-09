@@ -1,10 +1,11 @@
 """Path: tests/test_gen_desk_tools/test_metrics/test_config_group_1_2_3.py
 
-Config loading, 3-level TOML precedence, and batch filtering tests for gd_metrics.
+Config loading, layered TOML precedence, and batch filtering tests for gd_metrics.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -12,12 +13,12 @@ import pytest
 from gen_desk_tools.metrics import config as config_mod
 from gen_desk_tools.metrics.config import load_config, resolve_batches
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.0.2+build.4"
 
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
-# Note: End-to-end 3-level TOML merge across pyproject, package, and tool configs.
+# Note: End-to-end layered TOML merge across pyproject, config/metrics, and registry.
 # ==========================================================================
 
 
@@ -25,8 +26,11 @@ __version__ = "1.0.2+build.2"
 @pytest.mark.integration
 def test_load_config_merges_three_toml_levels_with_proper_precedence(
     metrics_workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write_gdt_registry: Callable[..., Path],
 ) -> None:
-    """Verify pyproject.toml < gen_desk_tools.toml < config/metrics.toml precedence."""
+    """Verify pyproject.toml < config/metrics.toml < root gen_desk_tools.toml precedence."""
+    monkeypatch.delenv("GDT_CONFIG", raising=False)
     (metrics_workspace / "pyproject.toml").write_text(
         "[tool.ruff]\nline-length = 100\n"
         '[tool.pytest.ini_options]\nmarkers = ["unit: Unit tests", "smoke: Smoke", ""]\n'
@@ -36,26 +40,31 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(
         encoding="utf-8",
     )
 
-    pkg_dir = metrics_workspace / "src" / "gen_desk_tools"
-    (pkg_dir / "gen_desk_tools.toml").write_text(
-        '[workspace]\nreports_dir = "reports/gdt"\n'
-        '[metrics.telemetry]\nsync_sheets_by_default = false\nsheet_id = "pkg_sheet_123"\n'
-        "[metrics.gates.coverage]\ngda = 95.0\nsystem = 100.0\n",
-        encoding="utf-8",
+    # Root registry overrides workspace reports_dir and overlays project metrics sheet_id.
+    write_gdt_registry(
+        metrics_workspace / "gen_desk_tools.toml",
+        default_project="demo",
+        target_project_name="demo",
+        target_project_root=metrics_workspace,
+        extra_toml=(
+            '[projects.demo.workspace]\nreports_dir = "reports/gdt"\n'
+            '[projects.demo.metrics]\nsheet_id = "pkg_sheet_123"'
+        ),
     )
 
     config_dir = metrics_workspace / "config"
     config_dir.mkdir(parents=True, exist_ok=True)
     (config_dir / "metrics.toml").write_text(
         '[telemetry]\ndefault_scopes = ["gda", "system"]\n'
+        "sync_sheets_by_default = false\n"
         'sheet_url = "https://example.com/metrics-sheet"\n'
-        "[gates.coverage]\ngda = 98.0\n"
+        "[gates.coverage]\ngda = 98.0\nsystem = 100.0\n"
         '[[batches]]\nid = "GDA-Batch-1"\nscope = "gda"\ntier = "Tier 0"\n'
         'paths = ["src/gda/core"]\ntest_paths = ["tests/test_gda/test_core"]\n',
         encoding="utf-8",
     )
 
-    cfg = load_config(workspace_root=metrics_workspace, env={})
+    cfg = load_config(workspace_root=metrics_workspace, project="demo", env={})
 
     assert cfg.ruff_line_length == 100
     assert cfg.registered_markers == ("unit", "smoke")
@@ -79,7 +88,7 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(
 
 @pytest.mark.unit
 def test_config_module_exposes_expected_public_interface() -> None:
-    """Verify config module exports its expected public symbols."""
+    """Verify config module exports its expected public symbols without legacy src/ fallback."""
     expected = {
         "BatchDefinition",
         "MetricsConfig",
@@ -88,6 +97,7 @@ def test_config_module_exposes_expected_public_interface() -> None:
         "resolve_batches",
     }
     assert expected.issubset(set(config_mod.__all__))
+    assert not hasattr(config_mod, "DEFAULT_PACKAGE_CONFIG_REL_PATH")
 
 
 @pytest.mark.unit
@@ -123,7 +133,8 @@ def test_load_config_accepts_project_defined_subsystem_scope(tmp_path: Path) -> 
     cfg_file = tmp_path / "metrics.toml"
     cfg_file.write_text(
         '[[batches]]\nid = "GDT-Core"\nscope = "core"\npaths = ["src/gen_desk_tools/core"]\n'
-        '[[batches]]\nid = "GDT-Metrics"\nscope = "metrics"\npaths = ["src/gen_desk_tools/metrics"]\n',
+        '[[batches]]\nid = "GDT-Metrics"\nscope = "metrics"\n'
+        'paths = ["src/gen_desk_tools/metrics"]\n',
         encoding="utf-8",
     )
 
@@ -335,8 +346,9 @@ def test_resolve_batches_explicit_filter_overrides_scope_filter(tmp_path: Path) 
 def test_load_config_project_registry_overlay_and_batch_disables_sheets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    write_gdt_registry: Callable[..., Path],
 ) -> None:
-    """Verify --project resolution, config/metrics.toml loading, registry overlay, and --batch JSON-only."""
+    """Verify --project resolution, config/metrics.toml loading, registry overlay, and --batch."""
     proj_dir = tmp_path / "proj"
     config_dir = proj_dir / "config"
     config_dir.mkdir(parents=True)
@@ -347,18 +359,19 @@ def test_load_config_project_registry_overlay_and_batch_disables_sheets(
         encoding="utf-8",
     )
 
-    reg = tmp_path / "gen_desk_tools.toml"
-    reg.write_text(
-        'default_project = "demo"\n'
-        "[projects.demo]\n"
-        f'root = "{proj_dir.as_posix()}"\n'
-        "[projects.demo.metrics]\n"
-        'config = "config/metrics.toml"\n'
-        'sheet_id = "sheet_abc"\n'
-        'sheet_url = "https://example.com/sheet_abc"\n'
-        'default_scopes = ["gd_tools"]\n'
-        f'pytest_basetemp = "{(tmp_path / "basetemp").as_posix()}"\n',
-        encoding="utf-8",
+    reg = write_gdt_registry(
+        tmp_path / "gen_desk_tools.toml",
+        default_project="demo",
+        target_project_name="demo",
+        target_project_root=proj_dir,
+        extra_toml=(
+            "[projects.demo.metrics]\n"
+            'config = "config/metrics.toml"\n'
+            'sheet_id = "sheet_abc"\n'
+            'sheet_url = "https://example.com/sheet_abc"\n'
+            'default_scopes = ["gd_tools"]\n'
+            f'pytest_basetemp = "{(tmp_path / "basetemp").as_posix()}"'
+        ),
     )
     monkeypatch.setenv("GDT_CONFIG", str(reg))
 
