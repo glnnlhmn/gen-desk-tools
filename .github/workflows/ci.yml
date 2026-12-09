@@ -42,7 +42,7 @@ jobs:
         run: mypy src tests
 
       - name: Pytest with 100% branch coverage
-        run: pytest --cov=gen_desk_tools --cov-branch --cov-fail-under=100
+        run: pytest --basetemp="${{ runner.temp }}/pytest_gdt" --cov=gen_desk_tools --cov-branch --cov-fail-under=100
 
       - name: Radon complexity gate (zero Grade C+ functions)
         run: |
