@@ -13,16 +13,16 @@ Shared internal primitives for GenDesk Tools (workspace, config, backup, logging
 
 | Module         | Version         | Canonical Description                                                                 |
 | :------------- | :-------------- | :------------------------------------------------------------------------------------ |
-| `backup.py`    | `1.0.2+build.1` | Atomic file writes, protected-domain checks, and Safe Backup routing primitives.      |
-| `cli.py`       | `1.0.2+build.2` | Shared composable CLI argument builders and interactive prompt helpers for GDT.       |
-| `config.py`    | `1.0.2+build.1` | Layered TOML configuration and multi-project registry loader for GenDesk Tools (GDT). |
-| `logging.py`   | `1.0.2+build.2` | Standardized 4-tier dual-handler UTF-8 logging setup for GenDesk Tools (GDT).         |
-| `process.py`   | `1.0.2+build.1` | Standardized subprocess execution wrapper for GenDesk Tools.                          |
-| `workspace.py` | `1.0.2+build.2` | Workspace root discovery, POSIX path normalization, file discovery, and path routing. |
+| `backup.py`    | `1.1.0+build.1` | Atomic file writes, protected-domain checks, and Safe Backup routing primitives.      |
+| `cli.py`       | `1.1.0+build.1` | Shared composable CLI argument builders and interactive prompt helpers for GDT.       |
+| `config.py`    | `1.1.0+build.1` | Layered TOML configuration and multi-project registry loader for GenDesk Tools (GDT). |
+| `logging.py`   | `1.1.0+build.1` | Standardized 4-tier dual-handler UTF-8 logging setup for GenDesk Tools (GDT).         |
+| `process.py`   | `1.1.0+build.1` | Standardized subprocess execution wrapper for GenDesk Tools.                          |
+| `workspace.py` | `1.1.0+build.1` | Workspace root discovery, POSIX path normalization, file discovery, and path routing. |
 
 ## Public Exports & Consumption Contract
 Exports: `CommandResult`, `DEFAULT_GDT_CONFIG`, `MANDATORY_EXCLUSIONS`, `MODE_TARGETS`, `add_common_args`, `atomic_copy`, `atomic_write_text`, `create_safe_backup`, `deep_merge`, `ensure_within_root`, `is_protected_domain`, `iter_workspace_files`, `load_gdt_config`, `prompt_yes_no`, `resolve_backup_dir`, `resolve_report_path`, `resolve_workspace_root`, `run_command`, `setup_tool_logger`, `to_posix_rel`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d3e9f1492148d514 -->
+<!-- gdrm-hash: 6e912f4798dfa693 -->

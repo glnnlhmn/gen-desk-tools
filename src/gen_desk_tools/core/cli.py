@@ -27,7 +27,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _dist_version
 from pathlib import Path
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "add_common_args",

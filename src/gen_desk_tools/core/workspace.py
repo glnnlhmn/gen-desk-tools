@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",

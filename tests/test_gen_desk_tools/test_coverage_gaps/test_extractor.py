@@ -15,7 +15,7 @@ from hypothesis import strategies as st
 
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report, parse_gap_range
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints

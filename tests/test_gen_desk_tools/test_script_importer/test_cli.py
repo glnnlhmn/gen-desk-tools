@@ -17,7 +17,7 @@ import pytest
 from gen_desk_tools.script_importer import cli
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.2+build.4"
+__version__ = "1.1.0+build.1"
 
 
 def _close_gd_import_logger() -> None:

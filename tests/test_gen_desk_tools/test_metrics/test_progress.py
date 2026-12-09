@@ -23,7 +23,7 @@ from hypothesis import strategies as st
 from gen_desk_tools.metrics import progress as progress_mod
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 _UTC_LINE_RE = re.compile(r"^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] .+$")
 

@@ -32,7 +32,7 @@ from gen_desk_tools.metrics.exporters.detail_builders import (
 )
 from gen_desk_tools.metrics.exporters.scorecard_builders import build_master_rows
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "TAB_NAMES",

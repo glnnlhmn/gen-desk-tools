@@ -26,7 +26,7 @@ from gen_desk_tools.readme_gen.generator import (
     sync_manifest_file,
 )
 
-__version__ = "1.0.2+build.3"
+__version__ = "1.1.0+build.1"
 
 
 def _write_manifest(manifest_path: Path, packages_toml: str) -> None:

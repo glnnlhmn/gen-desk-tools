@@ -30,7 +30,7 @@ from gen_desk_tools.core.workspace import (
     to_posix_rel,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "CommandResult",

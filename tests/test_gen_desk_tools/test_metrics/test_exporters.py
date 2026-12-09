@@ -39,7 +39,7 @@ from gen_desk_tools.metrics.exporters.sheets_exporter import (
 )
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.2"
+__version__ = "1.1.0+build.1"
 
 
 class _WorksheetNotFoundError(Exception):

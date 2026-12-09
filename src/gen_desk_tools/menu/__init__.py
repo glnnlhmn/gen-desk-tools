@@ -12,7 +12,7 @@ from __future__ import annotations
 from gen_desk_tools.menu.cli import build_parser, main, run_menu
 from gen_desk_tools.menu.session import VALID_MODES, MenuSession
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "VALID_MODES",

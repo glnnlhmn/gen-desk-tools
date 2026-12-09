@@ -31,7 +31,7 @@ from gen_desk_tools.metrics.collectors.ruff_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition, load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.1.0+build.1"
 
 _RUFF_LOGGER = "gen_desk_tools.metrics.collectors.ruff_collector"
 

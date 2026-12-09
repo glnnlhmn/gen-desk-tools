@@ -31,7 +31,7 @@ from typing import Any
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.0.2+build.6"
+__version__ = "1.1.0+build.1"
 
 __all__ = [
     "BatchDefinition",
