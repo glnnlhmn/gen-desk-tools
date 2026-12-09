@@ -82,7 +82,6 @@ class MenuSession:
         verbose: Whether verbose console output is enabled.
         debug: Whether debug-level diagnostic logging is enabled.
         force: Whether force overwrite mode is propagated to supporting tools.
-        prompts: Whether interactive confirmation prompts remain enabled.
     """
 
     root: Path
@@ -95,10 +94,9 @@ class MenuSession:
     verbose: bool = False
     debug: bool = False
     force: bool = False
-    prompts: bool = True
 
     def common_argv(self) -> list[str]:
-        """Build common CLI flags propagating project/root, config, verbose, debug, and prompts.
+        """Build common CLI flags propagating project/root, config, verbose, and debug.
 
         Emits --project when an active project is set without an explicit --root
         override, falling back to --root otherwise.
@@ -114,8 +112,6 @@ class MenuSession:
             argv.append("--verbose")
         if self.debug:
             argv.append("--debug")
-        if self.prompts:
-            argv.append("--prompts")
         return argv
 
     def status_banner(self) -> str:
@@ -659,7 +655,6 @@ def _init_session(
         reports_dir=reports_dir,
         verbose=bool(args.verbose),
         debug=bool(args.debug),
-        prompts=True,
     )
     logger = _rebuild_logger(session, cfg)
     return session, cfg, logger

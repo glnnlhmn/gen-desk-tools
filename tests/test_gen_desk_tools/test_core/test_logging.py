@@ -221,3 +221,25 @@ def test_setup_tool_logger_appends_across_separate_runs(
     text = (gdt_workspace / "logs" / "gdt_append.log").read_text(encoding="utf-8")
     assert "run-one" in text
     assert "run-two" in text
+
+
+@pytest.mark.integration
+def test_setup_tool_logger_quiet_flag_silences_console(
+    gdt_workspace: Path,
+    gdt_config: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify quiet=True silences stdout while still writing to the log file."""
+    logger = setup_tool_logger("gdt_quiet", gdt_workspace, gdt_config, quiet=True)
+    try:
+        logger.warning("warn msg")
+        logger.error("err msg")
+    finally:
+        for handler in list(logger.handlers):
+            handler.close()
+            logger.removeHandler(handler)
+
+    assert capsys.readouterr().out == ""
+    content = (gdt_workspace / "logs" / "gdt_quiet.log").read_text(encoding="utf-8")
+    assert "warn msg" in content
+    assert "err msg" in content

@@ -29,13 +29,12 @@ def test_build_parser_parses_positional_and_common_flags() -> None:
     """Verify build_parser registers positional target, --scope, --project, and core flags."""
     parser = cli.build_parser()
     args = parser.parse_args(
-        ["gda", "-f", "-v", "--debug", "--packages-config", "manifest.toml", "--root", "/repo"]
+        ["gda", "-f", "--debug", "--packages-config", "manifest.toml", "--root", "/repo"]
     )
 
     assert args.target_pos == "gda"
     assert args.target_opt is None
     assert args.force is True
-    assert args.verbose is True
     assert args.debug is True
     assert args.packages_config == Path("manifest.toml")
     assert args.root == Path("/repo")

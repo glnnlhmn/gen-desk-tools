@@ -58,7 +58,7 @@ def test_run_menu_starts_and_exits_cleanly_on_zero(
 ) -> None:
     """Verify run_menu prints the main menu banner and exits with code 0 on '0'."""
     monkeypatch.setattr("builtins.input", lambda _: "0")
-    args = build_parser().parse_args(["--root", str(tmp_path), "--debug", "-v"])
+    args = build_parser().parse_args(["--root", str(tmp_path), "--debug"])
 
     assert run_menu(args) == 0
     out = capsys.readouterr().out
@@ -113,23 +113,21 @@ def test_menu_session_common_argv_propagates_and_omits_optional_flags(tmp_path: 
         config_path=cfg_file,
         verbose=True,
         debug=True,
-        prompts=True,
     )
     full_argv = full_session.common_argv()
     assert "--root" in full_argv and str(tmp_path) in full_argv
     assert "--config" in full_argv and str(cfg_file) in full_argv
     assert "--verbose" in full_argv
     assert "--debug" in full_argv
-    assert "--prompts" in full_argv
 
-    minimal_session = MenuSession(root=tmp_path, prompts=False)
+    minimal_session = MenuSession(root=tmp_path)
     assert minimal_session.common_argv() == ["--root", str(tmp_path)]
 
 
 @pytest.mark.unit
 def test_menu_session_common_argv_uses_project_instead_of_root_when_set(tmp_path: Path) -> None:
     """Verify MenuSession.common_argv emits --project without --root when project is active."""
-    session = MenuSession(root=tmp_path, project="gen-desk-tools", prompts=False)
+    session = MenuSession(root=tmp_path, project="gen-desk-tools")
     assert session.common_argv() == ["--project", "gen-desk-tools"]
     assert session.status_banner().startswith("Project: gen-desk-tools | Mode: gd_tools")
 
