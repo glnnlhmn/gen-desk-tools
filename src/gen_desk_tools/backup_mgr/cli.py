@@ -35,7 +35,7 @@ from gen_desk_tools.core.config import load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import resolve_operational_dir
 
-__version__ = "1.0.2+build.3"
+__version__ = "1.0.2+build.4"
 
 __all__ = [
     "build_parser",
@@ -45,7 +45,14 @@ __all__ = [
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Construct and return the ArgumentParser for gd-backup."""
+    """Construct and return the ArgumentParser for gd-backup.
+
+    Registers universal GDT flags, mutating safety flags (-f/--force,
+    --no-prompts), and backup/audit/prune/restore sub-action flags.
+
+    Returns:
+        Configured ArgumentParser instance for ``gd-backup``.
+    """
     parser = argparse.ArgumentParser(
         prog="gd-backup",
         description=(
@@ -114,7 +121,18 @@ def _handle_single_restore(
     *,
     quiet: bool,
 ) -> int:
-    """Execute single-file restoration and return a POSIX exit code."""
+    """Execute single-file restoration and return a POSIX exit code.
+
+    Args:
+        restore_target: Relative or workspace path of the file to restore.
+        root: Resolved workspace root directory.
+        cfg: Merged GenDesk Tools configuration dictionary.
+        logger: Active ``gd-backup`` logger instance.
+        quiet: Suppress non-error stdout messages when True.
+
+    Returns:
+        0 on successful restoration, 1 on rejection or I/O failure.
+    """
     ok, msg = restore_file_entry(restore_target, root, cfg, logger=logger)
     if not ok:
         print(msg, file=sys.stderr)
@@ -131,7 +149,20 @@ def _handle_restore_list(
     *,
     quiet: bool = False,
 ) -> int:
-    """Execute batch restoration from a manifest file and return a POSIX exit code."""
+    """Execute batch restoration from a manifest file and return a POSIX exit code.
+
+    Args:
+        restore_list: Path to a line-delimited manifest of relative file paths.
+        root: Resolved workspace root directory.
+        cfg: Merged GenDesk Tools configuration dictionary.
+        logger: Active ``gd-backup`` logger instance.
+        quiet: Suppress per-entry stdout summaries when True.
+
+    Returns:
+        0 if every manifest entry restored cleanly, 1 if the manifest is missing
+        or any entry failed.
+    """
+    # Anchor relative manifest paths to the active workspace root.
     manifest = restore_list if restore_list.is_absolute() else (root / restore_list)
     if not manifest.is_file():
         print(f"Error: Restore manifest not found: {restore_list}", file=sys.stderr)
@@ -153,7 +184,19 @@ def _handle_target_backup(
     no_recursive: bool,
     quiet: bool = False,
 ) -> int:
-    """Back up a single file or directory target and return a POSIX exit code."""
+    """Back up a single file or directory target and return a POSIX exit code.
+
+    Args:
+        target_arg: File or folder path supplied on the command line.
+        root: Resolved workspace root directory.
+        cfg: Merged GenDesk Tools configuration dictionary.
+        logger: Active ``gd-backup`` logger instance.
+        no_recursive: Limit folder backups to immediate children when True.
+        quiet: Suppress non-error stdout messages when True.
+
+    Returns:
+        0 on success, 1 if the target does not exist or is outside protected domains.
+    """
     target_path = Path(target_arg)
     resolved_target = target_path if target_path.is_absolute() else (root / target_path)
     if resolved_target.is_dir():
@@ -167,6 +210,7 @@ def _handle_target_backup(
         if bk is None:
             _echo(f"Skipped (outside protected domains): {target_arg}", quiet=quiet)
             return 1
+        # Display root-relative POSIX path when archive lives inside the workspace.
         display = bk.relative_to(root).as_posix() if bk.is_relative_to(root) else bk.as_posix()
         _echo(f"Backup created: {display}", quiet=quiet)
         return 0
@@ -181,7 +225,18 @@ def _dispatch_flag_actions(
     cfg: dict[str, Any],
     logger: logging.Logger,
 ) -> tuple[int, int]:
-    """Execute flag actions (-s, -a, -r, -R, -p) and return (actions_run, exit_code)."""
+    """Execute flag actions (-s, -a, -r, -R, -p) and return (actions_run, exit_code).
+
+    Args:
+        args: Parsed CLI namespace from ``build_parser()``.
+        root: Resolved workspace root directory.
+        cfg: Merged GenDesk Tools configuration dictionary.
+        logger: Active ``gd-backup`` logger instance.
+
+    Returns:
+        Tuple of ``(actions_executed, exit_code)``; short-circuits with exit
+        code 1 if a restore action fails.
+    """
     actions_executed = 0
     quiet = bool(args.quiet)
 
@@ -218,7 +273,18 @@ def _dispatch_flag_actions(
 
 
 def run(args: argparse.Namespace) -> int:
-    """Execute the requested gd-backup operations and return a POSIX exit code."""
+    """Execute the requested gd-backup operations and return a POSIX exit code.
+
+    Resolves the target project root and GDT configuration, configures tool
+    logging, dispatches any flag actions, and falls back to positional target
+    backup when ``--status`` did not consume ``args.target``.
+
+    Args:
+        args: Parsed CLI arguments from ``build_parser()``.
+
+    Returns:
+        POSIX exit code (0 on success, 1 on configuration or action failure).
+    """
     try:
         root = resolve_project_root(
             root_dir=args.root,
@@ -262,7 +328,11 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse CLI arguments, execute gd-backup, and exit with its status code."""
+    """Parse CLI arguments, execute gd-backup, and exit with its status code.
+
+    Args:
+        argv: Optional argument list; defaults to ``sys.argv[1:]`` when None.
+    """
     parser = build_parser()
     args = parser.parse_args(argv)
     sys.exit(run(args))

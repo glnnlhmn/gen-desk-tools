@@ -5,6 +5,7 @@ Multi-project registry discovery, overlay extraction, and root resolution tests.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from gen_desk_tools.core.config import (
     resolve_project_root,
 )
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
@@ -58,14 +59,15 @@ def test_extract_registry_overlay_handles_missing_projects_or_default(tmp_path: 
 def test_load_gdt_config_rejects_non_matching_or_snake_case_project_keys(
     tmp_path: Path,
     bad_project: str,
+    write_gdt_registry: Callable[..., Path],
 ) -> None:
     """Verify snake_case and unknown project names raise KeyError against kebab-case registry."""
-    reg = tmp_path / "gen_desk_tools.toml"
-    reg.write_text(
-        'default_project = "gen-desk"\n'
-        '[projects.gen-desk]\nroot = "."\n'
-        '[projects.gen-desk-tools]\nroot = "."\n',
-        encoding="utf-8",
+    reg = write_gdt_registry(
+        tmp_path / "gen_desk_tools.toml",
+        default_project="gen-desk",
+        target_project_name="gen-desk",
+        target_project_root=".",
+        extra_toml='[projects.gen-desk-tools]\nroot = "."',
     )
     with pytest.raises(KeyError, match=f"Unknown project '{bad_project}'"):
         load_gdt_config(config_path=reg, project=bad_project)
@@ -114,7 +116,10 @@ def test_find_registry_file_via_env_var_and_upward_walk(
 
 
 @pytest.mark.integration
-def test_load_gdt_config_registry_overrides_pyproject_and_selects_project(tmp_path: Path) -> None:
+def test_load_gdt_config_registry_overrides_pyproject_and_selects_project(
+    tmp_path: Path,
+    write_gdt_registry: Callable[..., Path],
+) -> None:
     """Verify registry project entry overrides repo pyproject.toml and wires download_dir."""
     proj_a = tmp_path / "proj_a"
     proj_a.mkdir()
@@ -123,43 +128,47 @@ def test_load_gdt_config_registry_overrides_pyproject_and_selects_project(tmp_pa
         "[tool.gen_desk_tools.retention]\nmax_versions = 99\n",
         encoding="utf-8",
     )
-    local_archive = (tmp_path / "local_archive").as_posix()
-    local_dl = (tmp_path / "local_dl").as_posix()
+    local_archive = tmp_path / "local_archive"
+    local_dl = tmp_path / "local_dl"
 
-    reg = tmp_path / "gen_desk_tools.toml"
-    reg.write_text(
-        'default_project = "gen-desk"\n[retention]\nmax_versions = 5\n'
-        f'[script_importer]\ndownload_dir = "{local_dl}"\n'
-        f'[projects.gen-desk]\nroot = "{proj_a.as_posix()}"\n'
-        f'[projects.gen-desk.workspace]\narchive_dir = "{local_archive}"\n'
-        '[projects.gen-desk-tools]\nroot = "."\n',
-        encoding="utf-8",
+    reg = write_gdt_registry(
+        tmp_path / "gen_desk_tools.toml",
+        default_project="gen-desk",
+        download_dir=local_dl,
+        target_project_name="gen-desk",
+        target_project_root=proj_a,
+        archive_dir=local_archive,
+        extra_toml='[retention]\nmax_versions = 5\n[projects.gen-desk-tools]\nroot = "."',
     )
 
     cfg_default = load_gdt_config(config_path=reg)
     assert cfg_default["project"] == "gen-desk"
     assert cfg_default["retention"]["max_versions"] == 5
-    assert cfg_default["workspace"]["archive_dir"] == local_archive
-    assert cfg_default["workspace"]["download_dir"] == local_dl
+    assert cfg_default["workspace"]["archive_dir"] == local_archive.as_posix()
+    assert cfg_default["workspace"]["download_dir"] == local_dl.as_posix()
 
     cfg_tools = load_gdt_config(root_dir=proj_a, config_path=reg, project="gen-desk-tools")
     assert cfg_tools["project"] == "gen-desk-tools"
 
 
 @pytest.mark.integration
-def test_resolve_project_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolve_project_root_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write_gdt_registry: Callable[..., Path],
+) -> None:
     """Verify resolve_project_root follows --root > --project registry > marker discovery."""
     proj_a, proj_b = tmp_path / "proj_a", tmp_path / "proj_b"
     proj_a.mkdir()
     proj_b.mkdir()
     (proj_b / "pyproject.toml").write_text("", encoding="utf-8")
 
-    reg = tmp_path / "gen_desk_tools.toml"
-    reg.write_text(
-        'default_project = "gen-desk"\n'
-        f'[projects.gen-desk]\nroot = "{proj_a.as_posix()}"\n'
-        '[projects.gen-desk-tools]\nroot = "."\n',
-        encoding="utf-8",
+    reg = write_gdt_registry(
+        tmp_path / "gen_desk_tools.toml",
+        default_project="gen-desk",
+        target_project_name="gen-desk",
+        target_project_root=proj_a,
+        extra_toml='[projects.gen-desk-tools]\nroot = "."',
     )
     assert resolve_project_root(root_dir=proj_b, project="gen-desk", config_path=reg) == proj_b
     assert resolve_project_root(project="gen-desk", config_path=reg) == proj_a
@@ -175,15 +184,18 @@ def test_resolve_project_root_precedence(tmp_path: Path, monkeypatch: pytest.Mon
 def test_find_registry_package_fallback_and_discovered_registry_load(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    write_gdt_registry: Callable[..., Path],
 ) -> None:
     """Verify package-root fallback discovery (found and missing) and implicit registry loading."""
     monkeypatch.delenv(GDT_CONFIG_ENV_VAR, raising=False)
     fake_pkg = tmp_path / "repo" / "src" / "gen_desk_tools" / "core" / "config.py"
     fake_pkg.parent.mkdir(parents=True)
     fake_pkg.write_text("", encoding="utf-8")
-    fake_reg = tmp_path / "repo" / "gen_desk_tools.toml"
-    fake_reg.write_text(
-        'default_project = "gen-desk"\n[projects.gen-desk]\nroot = "."\n', encoding="utf-8"
+    fake_reg = write_gdt_registry(
+        tmp_path / "repo" / "gen_desk_tools.toml",
+        default_project="gen-desk",
+        target_project_name="gen-desk",
+        target_project_root=".",
     )
     isolated = tmp_path / "elsewhere"
     isolated.mkdir()

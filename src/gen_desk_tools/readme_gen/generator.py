@@ -3,19 +3,19 @@
 Package README.md rendering, auto-discovery, manifest sync, hash protection, and execution engine.
 
 Operational Role:
-    Auto-discovers Python packages under src/ (overlaying optional overrides from
-    config/readme_gen.toml or GDT config), supports syncing the manifest on disk
-    via --sync-manifest, resolves exact or prefix-scoped targets, renders
-    standardized Markdown with an embedded SHA-256 integrity tag, skips unchanged
-    files unless -f/--force is set, auto-updates unmodified generated files,
-    honors --no-prompts in non-interactive runs, and prompts before overwriting
-    hand-edited READMEs.
+    Auto-discovers Python subpackages under src/ (excluding top-level package roots
+    such as src/<pkg>/ to protect hand-authored overviews), overlays optional overrides
+    from config/readme_gen.toml or GDT config, supports syncing the manifest on disk
+    via --sync-manifest, resolves exact or prefix-scoped targets, renders standardized
+    Markdown with an embedded SHA-256 integrity tag, skips unchanged files unless
+    -f/--force is set, auto-updates unmodified generated files, honors --no-prompts
+    in non-interactive runs, and prompts before overwriting hand-edited READMEs.
 
 Functions:
     compute_content_hash: Compute a short SHA-256 digest for rendered Markdown.
     is_unmodified_generated_readme: Check whether an existing README matches its embedded hash.
     load_package_definitions: Load package metadata entries from a TOML manifest.
-    discover_packages: Auto-discover Python packages under src/ and overlay manifest overrides.
+    discover_packages: Auto-discover Python subpackages under src/ and overlay manifest overrides.
     sync_manifest_file: Write or update a readme_gen.toml manifest from discovered packages.
     resolve_target_packages: Filter by alias/prefix or synthesize an unlisted directory entry.
     generate_package_readme: Render Markdown README content with an embedded hash tag.
@@ -39,7 +39,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MANDATORY_EXCLUSIONS, resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.2+build.3"
+__version__ = "1.0.2+build.4"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -143,11 +143,22 @@ def _is_excluded_path(rel_parts: tuple[str, ...]) -> bool:
     return any(part in MANDATORY_EXCLUSIONS or part.startswith(".") for part in rel_parts)
 
 
+def _is_package_root(rel_path: str) -> bool:
+    """Return True when rel_path is a top-level package root (e.g. 'src/<pkg>')."""
+    norm = rel_path.strip().replace("\\", "/").rstrip("/")
+    parts = Path(norm).parts
+    return len(parts) == 2 and parts[0] == "src"
+
+
 def discover_packages(
     root_path: Path,
     manifest_packages: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Discover Python packages under src/ and merge with optional manifest overrides."""
+    """Discover Python subpackages under src/ and merge with optional manifest overrides.
+
+    Top-level package roots (e.g. ``src/<pkg>``) are excluded so hand-authored
+    package overview READMEs are never overwritten or added to synced manifests.
+    """
     overrides = _index_manifest_overrides(manifest_packages)
     discovered: dict[str, dict[str, Any]] = {}
     src_dir = root_path / "src"
@@ -157,13 +168,17 @@ def discover_packages(
                 continue
             pkg_dir = init_file.parent
             rel_posix = pkg_dir.relative_to(root_path).as_posix()
+            if _is_package_root(rel_posix):
+                continue
             base = _synthesize_package_entry(pkg_dir, root_path)
             if rel_posix in overrides:
                 base.update(overrides[rel_posix])
             discovered[rel_posix] = base
 
-    # Preserve any manifest-only entries not yet present under src/
+    # Preserve any manifest-only subpackage entries not yet present under src/
     for path_key, entry in overrides.items():
+        if _is_package_root(path_key):
+            continue
         discovered.setdefault(path_key, entry)
 
     return [discovered[key] for key in sorted(discovered)]
@@ -413,15 +428,20 @@ def _write_package_readmes(
     no_prompts: bool,
     logger: logging.Logger,
 ) -> int:
-    """Render and atomically write README.md files.
+    """Render and atomically write subpackage README.md files.
 
-    When force=True, unconditionally rewrites every target README.md (bypassing
-    both the unchanged skip and hand-edited overwrite prompt).
+    Top-level package roots (e.g. ``src/<pkg>``) are always skipped even when
+    ``force=True`` to protect hand-authored overview documentation.
     """
     overwrite_all = force
 
     for pkg in packages:
-        target_dir = root_path / pkg["path"]
+        pkg_path = str(pkg.get("path", ""))
+        if _is_package_root(pkg_path):
+            logger.info("[SKIP] Protected package root README.md: %s", pkg_path)
+            continue
+
+        target_dir = root_path / pkg_path
         if not target_dir.is_dir():
             logger.info("[SKIP] Directory not found: %s", target_dir)
             continue

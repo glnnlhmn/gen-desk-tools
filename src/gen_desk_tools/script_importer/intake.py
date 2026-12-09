@@ -43,7 +43,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.2+build.4"
+__version__ = "1.0.2+build.5"
 
 __all__ = [
     "FALLBACK_DEFAULT_PROJECT",
@@ -264,13 +264,17 @@ def _handle_unparseable_candidate(
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
-) -> None:
-    """Skip or purge a staged file lacking valid routing headers."""
+) -> bool:
+    """Skip or purge a staged file lacking valid routing headers.
+
+    Returns:
+        True if the unparseable candidate was deleted, False otherwise.
+    """
     if not clean:
         logger.info("Skipping %s: Missing valid metadata headers.", candidate.name)
         if not quiet:
             print(f"Skipping {candidate.name}: Missing valid metadata headers.")
-        return
+        return False
 
     confirmed = force or (
         not no_prompts
@@ -283,6 +287,8 @@ def _handle_unparseable_candidate(
         logger.info("PURGED: %s", candidate.name)
         if not quiet:
             print(f"Purged: {candidate.name}")
+        return True
+    return False
 
 
 def _relocate_candidate(
@@ -328,13 +334,18 @@ def _process_candidates(
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
-) -> list[str]:
-    """Parse, validate, and relocate all staged candidate files against resolved_root."""
+) -> tuple[list[str], list[str]]:
+    """Parse, validate, relocate, or purge all staged candidate files.
+
+    Returns:
+        Tuple of ``(moved_files, purged_files)`` relative/filename lists.
+    """
     moved_files: list[str] = []
+    purged_files: list[str] = []
     for candidate in candidates:
         target_name, dest_path = parse_metadata_header(candidate, resolved_root)
         if not target_name or not dest_path:
-            _handle_unparseable_candidate(
+            if _handle_unparseable_candidate(
                 candidate,
                 download_dir_display,
                 clean=clean,
@@ -342,7 +353,8 @@ def _process_candidates(
                 no_prompts=no_prompts,
                 quiet=quiet,
                 logger=logger,
-            )
+            ):
+                purged_files.append(candidate.name)
             continue
 
         rel_dest = _relocate_candidate(
@@ -357,7 +369,7 @@ def _process_candidates(
         )
         if rel_dest is not None:
             moved_files.append(rel_dest)
-    return moved_files
+    return moved_files, purged_files
 
 
 def _list_intake_candidates(download_dir: Path) -> list[Path]:
@@ -367,15 +379,24 @@ def _list_intake_candidates(download_dir: Path) -> list[Path]:
     )
 
 
-def _emit_intake_summary(moved_files: list[str], *, quiet: bool) -> None:
-    """Print relocated file summary to stdout unless quiet mode is active."""
+def _emit_intake_summary(
+    moved_files: list[str],
+    purged_files: list[str],
+    *,
+    quiet: bool,
+) -> None:
+    """Print relocated and purged file summary to stdout unless quiet mode is active."""
     if quiet:
         return
     if moved_files:
         print("Intake completed successfully. Relocated files:")
         for moved in moved_files:
             print(f"  -> {moved}")
-    else:
+    if purged_files:
+        print(f"Purged {len(purged_files)} unparseable file(s):")
+        for purged in purged_files:
+            print(f"  x  {purged}")
+    if not moved_files and not purged_files:
         print("No files were relocated.")
 
 
@@ -424,7 +445,7 @@ def run_intake(
             print(f"No intake candidates found in {download_dir_display}/.")
         return 0
 
-    moved_files = _process_candidates(
+    moved_files, purged_files = _process_candidates(
         candidates,
         resolved_root,
         cfg,
@@ -435,5 +456,5 @@ def run_intake(
         quiet=quiet,
         logger=logger,
     )
-    _emit_intake_summary(moved_files, quiet=quiet)
+    _emit_intake_summary(moved_files, purged_files, quiet=quiet)
     return 0

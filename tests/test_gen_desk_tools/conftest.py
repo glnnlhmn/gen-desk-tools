@@ -12,15 +12,19 @@ from typing import Any
 
 import pytest
 
-__version__ = "1.0.2+build.1"
+__version__ = "1.0.2+build.2"
 
 _TOOL_LOGGER_NAMES: tuple[str, ...] = (
     "gsi",
+    "gd-import",
     "gd-menu",
     "gdb",
+    "gd-backup",
     "gdradon",
+    "gd-radon",
     "gd-struct",
     "gdrm",
+    "gd-readme",
     "gd-gaps",
     "gd-metrics",
 )
@@ -100,26 +104,30 @@ def write_gdt_registry() -> Callable[..., Path]:
     def _writer(
         registry_path: Path,
         *,
-        download_dir: Path,
         target_project_name: str,
-        target_project_root: Path,
+        target_project_root: Path | str,
+        download_dir: Path | None = None,
         archive_dir: Path | None = None,
         logs_dir: Path | None = None,
         default_project: str | None = None,
         use_script_importer_section: bool = True,
         protected_domains: list[str] | None = None,
+        extra_toml: str = "",
     ) -> Path:
         lines: list[str] = []
         if default_project is not None:
             lines.append(f'default_project = "{default_project}"')
-        if use_script_importer_section:
-            lines.append("[script_importer]")
+        if download_dir is not None:
+            section = "[script_importer]" if use_script_importer_section else "[workspace]"
+            lines.append(section)
             lines.append(f'download_dir = "{download_dir.as_posix()}"')
-        else:
-            lines.append("[workspace]")
-            lines.append(f'download_dir = "{download_dir.as_posix()}"')
+        root_str = (
+            target_project_root.as_posix()
+            if isinstance(target_project_root, Path)
+            else str(target_project_root)
+        )
         lines.append(f"[projects.{target_project_name}]")
-        lines.append(f'root = "{target_project_root.as_posix()}"')
+        lines.append(f'root = "{root_str}"')
         if archive_dir is not None or logs_dir is not None:
             lines.append(f"[projects.{target_project_name}.workspace]")
             if archive_dir is not None:
@@ -130,6 +138,8 @@ def write_gdt_registry() -> Callable[..., Path]:
             formatted = ", ".join(f'"{item}"' for item in protected_domains)
             lines.append(f"[projects.{target_project_name}.code_domains]")
             lines.append(f"protected_domains = [{formatted}]")
+        if extra_toml.strip():
+            lines.append(extra_toml.strip())
         registry_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return registry_path
 
