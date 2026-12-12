@@ -39,7 +39,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MANDATORY_EXCLUSIONS, resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -66,7 +66,7 @@ SCOPE_ALIASES: dict[str, str] = {
     "gen_desk": "src/gen_desk",
 }
 
-_HASH_TAG_RE = re.compile(r"\n<!-- gdrm-hash: ([0-9a-f]{16}) -->\n?\Z")
+_HASH_TAG_RE = re.compile(r"\n<!-- (?:gd-readme-hash|gdrm-hash): ([0-9a-f]{16}) -->\n?\Z")
 
 
 def compute_content_hash(body: str) -> str:
@@ -75,7 +75,7 @@ def compute_content_hash(body: str) -> str:
 
 
 def is_unmodified_generated_readme(content: str) -> bool:
-    """Return True if content ends with a valid gdrm-hash matching its preceding body."""
+    """Return True if content ends with a valid gd-readme-hash or legacy gdrm-hash."""
     normalized = content.replace("\r\n", "\n")
     match = _HASH_TAG_RE.search(normalized)
     if not match:
@@ -353,10 +353,10 @@ def generate_package_readme(pkg_info: dict[str, Any], root_path: Path) -> str:
     else:
         lines.append("Direct submodule imports supported.")
 
-    lines.extend(["", "---", "Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`)."])
+    lines.extend(["", "---", "<!-- Generated dynamically by `gd-readme` -->"])
     body = "\n".join(lines)
     digest = compute_content_hash(body)
-    return f"{body}\n<!-- gdrm-hash: {digest} -->\n"
+    return f"{body}\n<!-- gd-readme-hash: {digest} -->\n"
 
 
 def prompt_overwrite(target_file: Path) -> str:
