@@ -25,8 +25,8 @@ download_dir = "C:/gen_desk_local/download"
 # 2. PROJECT: gen-desk (Genealogy Workspace)
 # ------------------------------------------------------------------------------
 [projects.gen-desk]
-root = "G:/My Drive/genealogy-workspace"
-default_mode = "gda"
+root = "G:/My Drive/gen-desk"
+default_mode = "gen_desk"
 
 [projects.gen-desk.workspace]
 archive_dir = "C:/gen_desk_local/archive/gen-desk"
@@ -35,7 +35,6 @@ reports_dir = "C:/gen_desk_local/reports/gen-desk"
 gtemp_dir = "C:/gen_desk_local/gtemp"
 
 [projects.gen-desk.mode_targets]
-gda = ["src/gda", "tests/test_gda"]
 gen_desk = ["src/gen_desk", "tests/test_gen_desk"]
 system = ["src/system", "tests/test_system"]
 cli = ["src/cli", "tests/test_cli"]
@@ -45,8 +44,6 @@ src = ["src", "tests"]
 protected_domains = ["src", "tests", "schemas", "data/setup"]
 
 [projects.gen-desk.backup_routing]
-"src/gda" = "backups_gda"
-"tests/test_gda" = "backups_gda"
 "src/gen_desk" = "backups_gen_desk"
 "tests/test_gen_desk" = "backups_gen_desk"
 "src/cli" = "backups_cli"
@@ -59,8 +56,6 @@ protected_domains = ["src", "tests", "schemas", "data/setup"]
 
 [projects.gen-desk.script_importer]
 route_prefixes = [
-    "src/gda",
-    "tests/test_gda",
     "src/gen_desk",
     "tests/test_gen_desk",
     "src/cli",
@@ -78,8 +73,8 @@ manifest = "config/readme_gen.toml"
 config = "config/metrics.toml"
 sheet_id = ""
 sheet_url = ""
-default_scopes = ["gda"]
-pytest_basetemp = "C:/temp/pytest_tmp"
+default_scopes = ["gen_desk", "system", "cli"]
+pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_tmp"
 
 # ------------------------------------------------------------------------------
 # 3. PROJECT: gen-desk-tools (Standalone Workstation Tools)
