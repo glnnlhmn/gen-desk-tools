@@ -26,7 +26,7 @@ from gen_desk_tools.readme_gen.generator import (
     sync_manifest_file,
 )
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 
 def _write_manifest(manifest_path: Path, packages_toml: str) -> None:
@@ -70,6 +70,8 @@ def test_run_generates_hashed_readme_from_manifest(gdt_workspace: Path) -> None:
     assert readme.is_file()
     content = readme.read_text(encoding="utf-8")
     assert "# Demo Package" in content
+    assert "<!-- Generated dynamically by `gd-readme` -->" in content
+    assert "\n<!-- gd-readme-hash: " in content
     assert is_unmodified_generated_readme(content) is True
 
 
@@ -80,13 +82,18 @@ def test_run_generates_hashed_readme_from_manifest(gdt_workspace: Path) -> None:
 
 
 @pytest.mark.unit
-def test_is_unmodified_generated_readme_validates_embedded_hash() -> None:
-    """Verify valid LF and CRLF embedded hashes return True while tampered bodies return False."""
-    body = "# Title\n\nBody text."
+@pytest.mark.parametrize(
+    "tag_name",
+    ["gd-readme-hash", "gdrm-hash"],
+    ids=["current_gd_readme_hash", "legacy_gdrm_hash"],
+)
+def test_is_unmodified_generated_readme_validates_embedded_hash(tag_name: str) -> None:
+    """Verify valid LF/CRLF gd-readme-hash and legacy gdrm-hash tags validate while edits fail."""
+    body = "# Title\n\n---\n<!-- Generated dynamically by `gd-readme` -->"
     digest = compute_content_hash(body)
-    valid_lf = f"{body}\n<!-- gdrm-hash: {digest} -->\n"
+    valid_lf = f"{body}\n<!-- {tag_name}: {digest} -->\n"
     valid_crlf = valid_lf.replace("\n", "\r\n")
-    tampered = f"{body} edited\n<!-- gdrm-hash: {digest} -->\n"
+    tampered = f"{body} edited\n<!-- {tag_name}: {digest} -->\n"
 
     assert is_unmodified_generated_readme(valid_lf) is True
     assert is_unmodified_generated_readme(valid_crlf) is True
@@ -149,6 +156,10 @@ def test_generate_package_readme_renders_subpackages_and_exports(tmp_path: Path)
     assert "- **`sub_c/`**: Subpackage domain entities and enumerations." in rendered
     assert "_ignored" not in rendered
     assert "Exports: `PublicAPI`." in rendered
+    assert rendered.endswith(
+        "---\n<!-- Generated dynamically by `gd-readme` -->\n"
+        f"<!-- gd-readme-hash: {compute_content_hash(rendered.rsplit(chr(10), 2)[0])} -->\n"
+    )
 
 
 @pytest.mark.unit
@@ -338,6 +349,35 @@ def test_run_skips_unchanged_and_auto_updates_unmodified_generated_readme(
     assert run(packages_config=manifest) == 0
 
     assert "1.0.0+build.2" in (pkg_dir / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.integration
+def test_run_auto_updates_legacy_gdrm_hash_readme_to_gd_readme_hash(
+    gdt_workspace: Path,
+) -> None:
+    """Verify unmodified READMEs carrying legacy gdrm-hash auto-migrate without prompting."""
+    pkg_dir = gdt_workspace / "src" / "gda" / "legacy"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / "mod.py").write_text(
+        '"""Legacy mod."""\n__version__ = "1.0.0+build.1"\n', encoding="utf-8"
+    )
+
+    legacy_body = "# Legacy README\n\n---\nGenerated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`)."
+    legacy_digest = compute_content_hash(legacy_body)
+    readme = pkg_dir / "README.md"
+    readme.write_text(f"{legacy_body}\n<!-- gdrm-hash: {legacy_digest} -->\n", encoding="utf-8")
+
+    manifest = gdt_workspace / "packages.toml"
+    _write_manifest(
+        manifest,
+        '[[packages]]\npath = "src/gda/legacy"\ntitle = "Migrated"\nrole = "R"\n'
+        'test_path = "tests/legacy"\nquality_gate = "100%"\n',
+    )
+
+    assert run(root_dir=gdt_workspace, packages_config=manifest, no_prompts=True) == 0
+    updated = readme.read_text(encoding="utf-8")
+    assert "# Migrated" in updated
+    assert "<!-- gd-readme-hash: " in updated
 
 
 @pytest.mark.integration
