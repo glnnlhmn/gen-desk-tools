@@ -2,7 +2,7 @@
 # ==============================================================================
 # GenDesk Tools (GDT) - Multi-Project Configuration Registry
 # Governs project roots, local operational hubs, backup routing, and per-project
-# tool manifests across gen-desk and gen-desk-tools.
+# tool manifests across gen-desk, gen-desk-admin, crisp-ci, and gen-desk-tools.
 # ==============================================================================
 
 default_project = "gen-desk"
@@ -77,7 +77,98 @@ default_scopes = ["gen_desk", "system", "cli"]
 pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_tmp"
 
 # ------------------------------------------------------------------------------
-# 3. PROJECT: gen-desk-tools (Standalone Workstation Tools)
+# 3. PROJECT: gen-desk-admin (Administrative & Database Operations)
+# ------------------------------------------------------------------------------
+[projects.gen-desk-admin]
+root = "G:/My Drive/gen-desk-admin"
+default_mode = "gen_desk_admin"
+
+[projects.gen-desk-admin.workspace]
+archive_dir = "C:/gen_desk_local/archive/gen-desk-admin"
+logs_dir = "C:/gen_desk_local/logs/gen-desk-admin"
+reports_dir = "C:/gen_desk_local/reports/gen-desk-admin"
+gtemp_dir = "C:/gen_desk_local/gtemp"
+
+[projects.gen-desk-admin.mode_targets]
+gen_desk_admin = ["src/gen_desk_admin", "tests/test_gen_desk_admin"]
+cli = ["src/cli", "tests/test_cli"]
+src = ["src", "tests"]
+
+[projects.gen-desk-admin.code_domains]
+protected_domains = ["src", "tests", "schemas", "data/setup"]
+
+[projects.gen-desk-admin.backup_routing]
+"src/gen_desk_admin" = "backups_gen_desk_admin"
+"tests/test_gen_desk_admin" = "backups_gen_desk_admin"
+"src/cli" = "backups_cli"
+"tests/test_cli" = "backups_cli"
+"schemas" = "backups_schemas"
+"data/setup" = "backups_data_setup"
+"default" = "backups_workspace"
+
+[projects.gen-desk-admin.script_importer]
+route_prefixes = [
+    "src/gen_desk_admin",
+    "tests/test_gen_desk_admin",
+    "src/cli",
+    "tests/test_cli",
+    "schemas",
+    "data/setup",
+]
+
+[projects.gen-desk-admin.readme_gen]
+manifest = "config/readme_gen.toml"
+
+[projects.gen-desk-admin.metrics]
+config = "config/metrics.toml"
+sheet_id = ""
+sheet_url = ""
+default_scopes = ["gen_desk_admin"]
+pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_gda"
+
+# ------------------------------------------------------------------------------
+# 4. PROJECT: crisp-ci (CRISP CI & Governance Engine)
+# ------------------------------------------------------------------------------
+[projects.crisp-ci]
+root = "G:/My Drive/crisp-ci"
+default_mode = "crisp_ci"
+
+[projects.crisp-ci.workspace]
+archive_dir = "C:/gen_desk_local/archive/crisp-ci"
+logs_dir = "C:/gen_desk_local/logs/crisp-ci"
+reports_dir = "C:/gen_desk_local/reports/crisp-ci"
+gtemp_dir = "C:/gen_desk_local/gtemp"
+
+[projects.crisp-ci.mode_targets]
+crisp_ci = ["src/crisp_ci", "tests/test_crisp_ci"]
+src = ["src", "tests"]
+
+[projects.crisp-ci.code_domains]
+protected_domains = ["src", "tests"]
+
+[projects.crisp-ci.backup_routing]
+"src/crisp_ci" = "backups_crisp_ci"
+"tests/test_crisp_ci" = "backups_crisp_ci"
+"default" = "backups_crisp_ci"
+
+[projects.crisp-ci.script_importer]
+route_prefixes = [
+    "src/crisp_ci",
+    "tests/test_crisp_ci",
+]
+
+[projects.crisp-ci.readme_gen]
+manifest = "config/readme_gen.toml"
+
+[projects.crisp-ci.metrics]
+config = "config/metrics.toml"
+sheet_id = ""
+sheet_url = ""
+default_scopes = ["crisp_ci"]
+pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_crisp"
+
+# ------------------------------------------------------------------------------
+# 5. PROJECT: gen-desk-tools (Standalone Workstation Tools)
 # ------------------------------------------------------------------------------
 [projects.gen-desk-tools]
 root = "G:/My Drive/gen-desk-tools"
