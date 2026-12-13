@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Path: .githooks/post-merge
+set -euo pipefail
+
+CHANGED_FILES=$(git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD 2>/dev/null || true)
+
+if echo "$CHANGED_FILES" | grep -qx "pyproject.toml"; then
+    echo "[crisp post-merge] pyproject.toml changed -> consider running: pip install -e \".[dev]\""
+fi
+
+if echo "$CHANGED_FILES" | grep -qx "crisp.toml"; then
+    echo "[crisp post-merge] crisp.toml changed -> verify hook & CI thresholds are aligned."
+fi
