@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Path: .githooks/pre-commit
+set -euo pipefail
+
+if [[ -z "${VIRTUAL_ENV:-}" && -d "/c/venvs/gen-desk-tools/Scripts" ]]; then
+    export PATH="/c/venvs/gen-desk-tools/Scripts:${PATH}"
+fi
+
+export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:---basetemp=C:/gen_desk_local/gtemp/pytest_tmp}"
+
+python - <<'PY'
+import fnmatch
+import pathlib
+import subprocess
+import sys
+import tomllib
+
+cfg = tomllib.loads(pathlib.Path("crisp.toml").read_text(encoding="utf-8"))
+hooks = cfg.get("hooks", {})
+quality = cfg.get("quality", {})
+steps = hooks.get("pre_commit", [])
+
+def run_cmd(cmd: list[str], label: str) -> None:
+    print(f"[crisp pre-commit] {label}...")
+    res = subprocess.run(cmd)
+    if res.returncode != 0:
+        sys.exit(res.returncode)
+
+if "branch_guard" in steps:
+    branch = subprocess.check_output(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"], text=True
+    ).strip()
+    if branch in hooks.get("protected_branches", ["main"]):
+        print(f"[crisp pre-commit] Blocked: direct commits to '{branch}' are forbidden.", file=sys.stderr)
+        sys.exit(1)
+
+if "staged_hygiene" in steps:
+    staged = subprocess.check_output(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"], text=True
+    ).splitlines()
+    secret_patterns = hooks.get("block_secret_patterns", [])
+    check_headers = hooks.get("require_path_headers", True)
+
+    for rel in staged:
+        name = pathlib.PurePosixPath(rel).name
+        if any(fnmatch.fnmatch(name, pat) or fnmatch.fnmatch(rel, pat) for pat in secret_patterns):
+            print(f"[crisp pre-commit] Blocked sensitive file: {rel}", file=sys.stderr)
+            sys.exit(1)
+
+        path = pathlib.Path(rel)
+        if not path.is_file():
+            continue
+
+        raw = path.read_bytes()
+        has_conflict = (
+            raw.startswith(b"<<<<<<< ")
+            or b"\n<<<<<<< " in raw
+            or raw.startswith(b">>>>>>> ")
+            or b"\n>>>>>>> " in raw
+        )
+        if has_conflict:
+            print(f"[crisp pre-commit] Merge conflict marker detected in {rel}", file=sys.stderr)
+            sys.exit(1)
+
+        if check_headers and path.suffix in {".py", ".toml", ".yml", ".yaml"}:
+            lines = raw.decode("utf-8", errors="replace").splitlines()
+            first = lines[0].strip() if lines else ""
+            if first.startswith("#!") and len(lines) > 1:
+                first = lines[1].strip()
+            expected = f'"""Path: {rel}' if path.suffix == ".py" else f"# Path: {rel}"
+            if first != expected:
+                print(
+                    f"[crisp pre-commit] Header mismatch in {rel}: expected '{expected}', got '{first}'",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+
+lint_paths = quality.get("lint_paths", ["src/", "tests/"])
+if "ruff_format" in steps:
+    run_cmd(["ruff", "format", "--check", *lint_paths], "Checking Ruff formatting")
+if "ruff_check" in steps:
+    run_cmd(["ruff", "check", *lint_paths], "Running Ruff linter")
+if "mypy" in steps:
+    run_cmd(["mypy", *lint_paths], "Running Mypy type checker")
+if "pytest_smoke" in steps:
+    marker = quality.get("smoke_marker", "smoke")
+    run_cmd(["pytest", "-m", marker], f"Running pytest -m {marker}")
+PY

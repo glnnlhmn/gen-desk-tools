@@ -1,0 +1,61 @@
+# Path: crisp.toml
+[crisp]
+schema_version = "1.0"
+profile = "python-standard"
+
+[project]
+name = "gen-desk-tools"
+python_version = "3.13"
+os_matrix = ["ubuntu-latest", "windows-latest"]
+
+[install]
+editable = true
+extras = ["dev"]
+extra_packages = []
+
+[quality]
+lint_paths = ["src/", "tests/"]
+smoke_marker = "smoke"
+cov_modules = ["gen_desk_tools"]
+cov_fail_under = 100
+radon_paths = ["src/gen_desk_tools"]
+radon_max_grade = "C"
+
+[hooks]
+protected_branches = ["main"]
+block_secret_patterns = ["*_sa.json", ".env", ".env.*", "*.pem", "*.key", "credentials*.json"]
+require_path_headers = true
+max_subject_length = 72
+pre_commit = ["branch_guard", "staged_hygiene", "ruff_format", "ruff_check", "mypy", "pytest_smoke"]
+commit_msg = ["subject_length", "non_empty"]
+pre_push = ["branch_guard", "pytest_cov", "radon_cc"]
+post_merge = ["editable_sync_reminder"]
+
+[github.templates]
+sync_issue_templates = ["bug_report.yml", "enhancement.yml", "tech_debt.yml", "config.yml"]
+render_pr_template = true
+render_ci_workflow = true
+
+[github.labels]
+taxonomy_version = "1.0"
+prune_unmanaged = false
+required_labels = [
+  "bug",
+  "ci",
+  "cli",
+  "config",
+  "database",
+  "dependencies",
+  "documentation",
+  "enhancement",
+  "git-hooks",
+  "gsi",
+  "maintainability",
+  "metrics",
+  "quality",
+  "refactor",
+  "release",
+  "structure",
+  "tech-debt",
+  "testing",
+]

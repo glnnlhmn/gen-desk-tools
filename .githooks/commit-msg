@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Path: .githooks/commit-msg
+set -euo pipefail
+
+MSG_FILE="${1:?commit-msg hook requires message file path}"
+
+if [[ -z "${VIRTUAL_ENV:-}" && -d "/c/venvs/gen-desk-tools/Scripts" ]]; then
+    export PATH="/c/venvs/gen-desk-tools/Scripts:${PATH}"
+fi
+
+python - "$MSG_FILE" <<'PY'
+import pathlib
+import sys
+import tomllib
+
+msg_path = pathlib.Path(sys.argv[1])
+cfg = tomllib.loads(pathlib.Path("crisp.toml").read_text(encoding="utf-8"))
+hooks = cfg.get("hooks", {})
+steps = hooks.get("commit_msg", [])
+max_len = int(hooks.get("max_subject_length", 72))
+
+lines = [
+    line for line in msg_path.read_text(encoding="utf-8").splitlines()
+    if not line.startswith("#")
+]
+subject = lines[0].strip() if lines else ""
+
+if "non_empty" in steps and not subject:
+    print("[crisp commit-msg] Blocked: commit message subject cannot be empty.", file=sys.stderr)
+    sys.exit(1)
+
+if "subject_length" in steps and len(subject) > max_len:
+    print(
+        f"[crisp commit-msg] Blocked: subject is {len(subject)} chars (max {max_len}).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
