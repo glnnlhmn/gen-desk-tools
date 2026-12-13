@@ -1,32 +1,52 @@
+# Path: .github/ISSUE_TEMPLATE/enhancement.yml
 name: Enhancement
-description: Propose a new feature, CLI improvement, or workflow capability
+description: Propose a new feature, CLI capability, or workflow improvement
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Problem
-      description: What gap or limitation exists today?
+      label: Problem / Motivation
+      description: What capability is missing or what workflow friction does this solve?
+      placeholder: Describe the desired capability, contract, or workflow improvement.
     validations:
       required: true
+
   - type: textarea
     id: impact
     attributes:
       label: Impact
-      description: Why does solving this matter?
+      description: Why does solving this matter and what workflows benefit?
+      placeholder: Describe developer velocity, reliability, or architectural benefits.
     validations:
       required: true
-  - type: textarea
+
+  - type: input
     id: target_area
     attributes:
       label: Target Area
-      description: Affected modules, commands, or files.
+      description: Affected modules, configs, workflows, or tests
+      placeholder: e.g., src/<package>/, config/, .github/workflows/, tests/
+    validations:
+      required: true
+
   - type: textarea
     id: acceptance_criteria
     attributes:
       label: Acceptance Criteria
-      description: Checklist of conditions required to close this issue.
+      description: Checklist of concrete deliverables and verification gates
       value: |
-        - [ ]
+        - [ ] Implementation complete with unit/integration tests
+        - [ ] `ruff format --check`, `ruff check`, `mypy`, and `pytest` pass
+        - [ ] Documentation / package READMEs updated if public behavior changed
     validations:
       required: true
+
+  - type: textarea
+    id: related_impact
+    attributes:
+      label: Related Issues & Cross-Repo Impact
+      description: Optional links to related issues/PRs or downstream repositories requiring follow-up updates
+      placeholder: e.g., Depends on glnnlhmn/gen-desk#15; requires follow-up in glnnlhmn/gen-desk-tools
+    validations:
+      required: false

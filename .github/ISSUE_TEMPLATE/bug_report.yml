@@ -1,32 +1,62 @@
+# Path: .github/ISSUE_TEMPLATE/bug_report.yml
 name: Bug Report
-description: Report a defect, regression, or unexpected CLI/runtime behavior
+description: Report a defect, regression, or broken contract
 labels: ["bug"]
 body:
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What is broken or behaving unexpectedly?
+      description: What is broken, failing, or behaving unexpectedly?
+      placeholder: Describe the observed behavior and error output.
     validations:
       required: true
+
   - type: textarea
     id: impact
     attributes:
       label: Impact
-      description: How does this affect users, tests, or workflows?
+      description: How does this affect users, tests, or downstream workflows?
+      placeholder: Describe workflow blockers, data risks, or broken contracts.
     validations:
       required: true
-  - type: textarea
+
+  - type: input
     id: target_area
     attributes:
       label: Target Area
-      description: Affected modules, commands, or files.
+      description: Affected package, module, CLI command, or test path
+      placeholder: e.g., src/<package>/, tests/, .github/workflows/
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Exact command, input, or test case that triggers the bug
+      placeholder: |
+        1. Run `...`
+        2. Observe `...`
+    validations:
+      required: true
+
   - type: textarea
     id: acceptance_criteria
     attributes:
       label: Acceptance Criteria
-      description: Checklist of conditions required to close this issue.
+      description: Checklist of conditions required to close this issue
       value: |
-        - [ ]
+        - [ ] Root cause fixed with regression test coverage
+        - [ ] `ruff format --check`, `ruff check`, `mypy`, and `pytest` pass
     validations:
       required: true
+
+  - type: textarea
+    id: related_impact
+    attributes:
+      label: Related Issues & Cross-Repo Impact
+      description: Optional links to related issues/PRs or downstream repositories requiring follow-up updates
+      placeholder: e.g., Blocked by glnnlhmn/gen-desk#12; requires follow-up in glnnlhmn/gen-desk-admin
+    validations:
+      required: false
