@@ -1,32 +1,51 @@
-name: Tech Debt / Refactor
-description: Track maintainability, complexity, documentation, or test-hygiene debt
+# Path: .github/ISSUE_TEMPLATE/tech_debt.yml
+name: Technical Debt
+description: Report technical debt, complexity hotspots, duplication, or hygiene drift
 labels: ["tech-debt"]
 body:
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What technical debt, complexity hotspot, or hygiene gap exists?
+      description: What legacy code, duplication, complexity hotspot, or drift needs cleanup?
+      placeholder: Describe the technical debt, duplication, or maintainability gap.
     validations:
       required: true
+
   - type: textarea
     id: impact
     attributes:
       label: Impact
       description: What maintainability, reliability, or readability risk does this create?
+      placeholder: Describe Radon complexity hotspots, coverage gaps, or architectural drift.
     validations:
       required: true
-  - type: textarea
+
+  - type: input
     id: target_area
     attributes:
       label: Target Area
-      description: Affected modules, tests, or config files.
+      description: Files, directories, or config sections to clean up
+      placeholder: e.g., src/<package>/, pyproject.toml, tests/
+    validations:
+      required: true
+
   - type: textarea
     id: acceptance_criteria
     attributes:
       label: Acceptance Criteria
-      description: Checklist of measurable verification gates.
+      description: Checklist of observable completion criteria with zero behavioral regression
       value: |
-        - [ ]
+        - [ ] Legacy/duplicate artifacts removed or refactored cleanly
+        - [ ] `ruff format --check`, `ruff check`, `mypy`, `radon cc`, and `pytest` pass
     validations:
       required: true
+
+  - type: textarea
+    id: related_impact
+    attributes:
+      label: Related Issues & Cross-Repo Impact
+      description: Optional links to related issues/PRs or downstream repositories requiring follow-up updates
+      placeholder: e.g., Follow-up to glnnlhmn/gen-desk#40; affects glnnlhmn/gen-desk-admin
+    validations:
+      required: false
