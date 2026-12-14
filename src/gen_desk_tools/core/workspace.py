@@ -3,21 +3,21 @@
 Workspace root discovery, POSIX path normalization, file discovery, and path routing.
 
 Operational Role:
-    Provides cross-platform path resolution primitives, canonical subsystem
-    target mappings, and standardized timestamped report filename formatting
-    shared across all GenDesk Tools subpackages so Windows and POSIX
-    environments evaluate workspace boundaries, relative paths, out-of-root
-    operational directories, exclusion-aware file discovery, and report output
-    paths identically.
+ Provides cross-platform path resolution primitives, canonical subsystem
+ target mappings, and standardized timestamped report filename formatting
+ shared across all GenDesk Tools subpackages so Windows and POSIX
+ environments evaluate workspace boundaries, relative paths, out-of-root
+ operational directories, exclusion-aware file discovery, and report output
+ paths identically.
 
 Functions:
-    resolve_workspace_root: Locate the canonical workspace root directory.
-    resolve_operational_dir: Resolve a configured operational directory (in-root or absolute).
-    to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
-    ensure_within_root: Resolve a path and verify it does not escape the workspace root.
-    iter_workspace_files: Return sorted files under a path excluding cache/VCS dirs.
-    build_report_filename: Format <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>.
-    resolve_report_path: Resolve a report output path under the configured reports_dir.
+ resolve_workspace_root: Locate the canonical workspace root directory.
+ resolve_operational_dir: Resolve a configured operational directory (in-root or absolute).
+ to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
+ ensure_within_root: Resolve a path and verify it does not escape the workspace root.
+ iter_workspace_files: Return sorted files under a path excluding cache/VCS dirs.
+ build_report_filename: Format <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>.
+ resolve_report_path: Resolve a report output path under the configured reports_dir.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
@@ -112,12 +112,22 @@ def resolve_operational_dir(
 
     Absolute paths (e.g., C:/gen_desk_local/archive/gen-desk) are resolved
     directly outside the workspace root; relative paths are anchored to root.
+
+    Raises:
+        ValueError: If the configured 'workspace' section is not a mapping.
     """
+    # Validate [workspace] upfront even when override_dir is set so bad config is never masked.
+    workspace_section = cfg.get("workspace", {})
+    if not isinstance(workspace_section, Mapping):
+        raise ValueError("Config section 'workspace' must be a mapping.")
+
     if override_dir is not None:
         candidate = override_dir
     else:
-        raw_value = str(cfg.get("workspace", {}).get(key, default_rel))
-        candidate = Path(raw_value)
+        raw_entry = workspace_section.get(key, default_rel)
+        # Fall back to default_rel on None or blank/whitespace strings instead of creating "None".
+        raw_text = str(raw_entry).strip() if raw_entry is not None else ""
+        candidate = Path(raw_text or default_rel)
 
     resolved = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
     if create_dir:
