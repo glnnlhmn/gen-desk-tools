@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,7 +19,7 @@ from gen_desk_tools.core.workspace import (
     resolve_workspace_root,
 )
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.5"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -97,6 +98,24 @@ def test_resolve_operational_dir_supports_in_root_and_absolute_paths(tmp_path: P
     assert logs_dir.is_dir()
 
 
+@pytest.mark.unit
+def test_resolve_operational_dir_override_dir_takes_precedence_over_workspace_cfg(
+    tmp_path: Path,
+) -> None:
+    """Verify explicit override_dir bypasses configured workspace directory lookup."""
+    cfg = {"workspace": {"logs_dir": "configured_logs"}}
+    explicit_dir = tmp_path / "explicit_logs"
+
+    resolved = resolve_operational_dir(
+        tmp_path,
+        cfg,
+        "logs_dir",
+        "default_logs",
+        override_dir=explicit_dir,
+    )
+    assert resolved == explicit_dir.resolve()
+
+
 @pytest.mark.integration
 def test_resolve_report_path_uses_configured_reports_dir_and_creates_dir(tmp_path: Path) -> None:
     """Verify resolve_report_path anchors to cfg workspace.reports_dir and creates it."""
@@ -128,8 +147,20 @@ def test_resolve_report_path_supports_relative_and_absolute_override_dir(tmp_pat
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Blank/dot cfg_root fallbacks, .git marker discovery, and markerless dirs.
+# Note: Blank/dot cfg_root fallbacks, None/blank keys, .git, and markerless dirs.
 # ==========================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("bad_entry", [None, "", "   "])
+def test_resolve_operational_dir_none_or_blank_key_falls_back_to_default(
+    tmp_path: Path,
+    bad_entry: str | None,
+) -> None:
+    """Verify None or blank/whitespace workspace key values fall back to default_rel."""
+    cfg = {"workspace": {"logs_dir": bad_entry}}
+    resolved = resolve_operational_dir(tmp_path, cfg, "logs_dir", "default_logs")
+    assert resolved == (tmp_path / "default_logs").resolve()
 
 
 @pytest.mark.regression
@@ -137,7 +168,7 @@ def test_resolve_workspace_root_dot_or_blank_triggers_marker_discovery(
     gdt_workspace: Path,
 ) -> None:
     """Verify '.' and blank cfg_root values fall through to upward marker discovery."""
-    nested = gdt_workspace / "src" / "gda"
+    nested = gdt_workspace / "src" / "gen_desk_tools"
     assert resolve_workspace_root(cfg_root=".", start_dir=nested) == gdt_workspace.resolve()
     assert resolve_workspace_root(cfg_root=" ", start_dir=nested) == gdt_workspace.resolve()
 
@@ -168,8 +199,40 @@ def test_resolve_workspace_root_no_markers_falls_back_to_start_dir(
 
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Missing explicit workspace root path and blank report program name.
+# Note: Non-mapping workspace config, missing root path, and blank program name.
 # ==========================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "bad_workspace",
+    [
+        "invalid",
+        None,
+        ["not", "a", "mapping"],
+        123,
+        True,
+    ],
+)
+def test_resolve_operational_dir_non_mapping_workspace_raises_value_error(
+    tmp_path: Path,
+    bad_workspace: Any,
+) -> None:
+    """Verify resolve_operational_dir raises ValueError when cfg['workspace'] is not a mapping."""
+    cfg: dict[str, Any] = {"workspace": bad_workspace}
+
+    with pytest.raises(ValueError, match="Config section 'workspace' must be a mapping"):
+        resolve_operational_dir(tmp_path, cfg, "logs_dir", "logs")
+
+    # Upfront validation must still reject a bad [workspace] section even when override_dir is set.
+    with pytest.raises(ValueError, match="Config section 'workspace' must be a mapping"):
+        resolve_operational_dir(
+            tmp_path,
+            cfg,
+            "logs_dir",
+            "logs",
+            override_dir=tmp_path / "override_logs",
+        )
 
 
 @pytest.mark.regression
@@ -185,4 +248,4 @@ def test_resolve_workspace_root_missing_explicit_path_raises_file_not_found(
 def test_build_report_filename_blank_program_raises_value_error() -> None:
     """Verify build_report_filename rejects empty or whitespace-only program names."""
     with pytest.raises(ValueError, match="Report program name must not be empty"):
-        build_report_filename("   ")
+        build_report_filename(" ")
