@@ -18,7 +18,7 @@ from gen_desk_tools.core.config import (
     resolve_project_root,
 )
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.4"
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
@@ -50,7 +50,8 @@ def test_extract_registry_overlay_handles_missing_projects_or_default(tmp_path: 
 
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Strict kebab-case project lookup (GAP-04/DEC-08) and missing registry.
+# Note: Strict kebab-case project lookup (GAP-04/DEC-08), missing registry,
+#       and conflicting --root / --project validation (GAP-01 / Issue #90).
 # ==========================================================================
 
 
@@ -81,6 +82,68 @@ def test_load_gdt_config_missing_registry_raises_key_error(
     monkeypatch.setattr(core_config, "find_registry_file", lambda start_dir=None: None)
     with pytest.raises(KeyError, match="no registry file was found"):
         load_gdt_config(project="gen-desk")
+
+
+@pytest.mark.regression
+def test_resolve_project_root_and_load_gdt_config_reject_conflicting_root_and_project(
+    tmp_path: Path,
+    write_gdt_registry: Callable[..., Path],
+) -> None:
+    """Verify conflicting root_dir and project raise ValueError in both core entrypoints."""
+    proj_a, proj_b = tmp_path / "proj_a", tmp_path / "proj_b"
+    proj_a.mkdir()
+    proj_b.mkdir()
+
+    reg = write_gdt_registry(
+        tmp_path / "gen_desk_tools.toml",
+        default_project="gen-desk",
+        target_project_name="gen-desk",
+        target_project_root=proj_a,
+        extra_toml=f'[projects.gen-desk-tools]\nroot = "{proj_b.as_posix()}"\n',
+    )
+
+    with pytest.raises(ValueError, match="Conflicting --root .* and --project 'gen-desk-tools'"):
+        resolve_project_root(root_dir=proj_a, project="gen-desk-tools", config_path=reg)
+
+    with pytest.raises(ValueError, match="Conflicting --root .* and --project 'gen-desk-tools'"):
+        load_gdt_config(root_dir=proj_a, project="gen-desk-tools", config_path=reg)
+
+
+@pytest.mark.regression
+def test_resolve_project_root_accepts_matching_root_and_project_or_unpinned_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write_gdt_registry: Callable[..., Path],
+) -> None:
+    """Verify matching root_dir + project and root='.' projects resolve cleanly."""
+    proj_a, proj_b = tmp_path / "proj_a", tmp_path / "proj_b"
+    proj_a.mkdir()
+    proj_b.mkdir()
+
+    reg = write_gdt_registry(
+        tmp_path / "gen_desk_tools.toml",
+        default_project="gen-desk",
+        target_project_name="gen-desk",
+        target_project_root=proj_a,
+        extra_toml='[projects.gen-desk-tools]\nroot = "."\n',
+    )
+
+    assert resolve_project_root(root_dir=proj_a, project="gen-desk", config_path=reg) == proj_a
+    assert (
+        resolve_project_root(root_dir=proj_b, project="gen-desk-tools", config_path=reg) == proj_b
+    )
+
+    cfg = load_gdt_config(root_dir=proj_a, project="gen-desk", config_path=reg)
+    assert cfg["project"] == "gen-desk"
+
+    # Registry without [projects] table falls back to workspace marker discovery
+    bare_reg = tmp_path / "bare.toml"
+    bare_reg.write_text('[logging]\nlog_level = "WARNING"\n', encoding="utf-8")
+    (proj_b / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.delenv(GDT_CONFIG_ENV_VAR, raising=False)
+    monkeypatch.setattr(core_config, "find_registry_file", lambda start_dir=None: None)
+    monkeypatch.chdir(proj_b)
+    assert resolve_project_root(config_path=bare_reg) == proj_b
 
 
 # ==========================================================================
@@ -170,7 +233,8 @@ def test_resolve_project_root_precedence(
         target_project_root=proj_a,
         extra_toml='[projects.gen-desk-tools]\nroot = "."',
     )
-    assert resolve_project_root(root_dir=proj_b, project="gen-desk", config_path=reg) == proj_b
+    assert resolve_project_root(root_dir=proj_b, config_path=reg) == proj_b
+    assert resolve_project_root(root_dir=proj_a, project="gen-desk", config_path=reg) == proj_a
     assert resolve_project_root(project="gen-desk", config_path=reg) == proj_a
 
     monkeypatch.chdir(proj_b)

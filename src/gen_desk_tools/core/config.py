@@ -26,7 +26,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_workspace_root
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "DEFAULT_GDT_CONFIG",
@@ -263,6 +263,22 @@ def _resolve_registry_data(
     return None
 
 
+def _validate_root_project_conflict(
+    resolved_root: Path,
+    project: str | None,
+    registry_root: str | None,
+) -> None:
+    """Raise ValueError when explicit --root conflicts with a registered --project root."""
+    if project is None or registry_root is None:
+        return
+    expected_root = resolve_workspace_root(cfg_root=registry_root)
+    if resolved_root.resolve() != expected_root.resolve():
+        raise ValueError(
+            f"Conflicting --root ({resolved_root.resolve()}) and --project '{project}' "
+            f"(expected root {expected_root.resolve()})."
+        )
+
+
 def _resolve_target_root(root_dir: Path | None, registry_root: str | None) -> Path:
     """Resolve the active workspace root from explicit root_dir, registry, or markers."""
     if root_dir is not None:
@@ -277,16 +293,29 @@ def resolve_project_root(
     project: str | None = None,
     config_path: Path | None = None,
 ) -> Path:
-    """Resolve the active workspace root from --root, --project registry, or markers."""
-    if root_dir is not None:
+    """Resolve the active workspace root from --root, --project registry, or markers.
+
+    Raises:
+        FileNotFoundError: If an explicit config_path or GDT_CONFIG does not exist.
+        KeyError: If an explicit project name is not found in the registry.
+        ValueError: If both root_dir and project are provided and resolve to different roots.
+    """
+    if root_dir is not None and project is None:
         return resolve_workspace_root(cfg_root=root_dir)
 
     explicit_data = _load_explicit_config(config_path)
-    registry_data = _resolve_registry_data(explicit_data, root_dir=None, project=project)
+    registry_data = _resolve_registry_data(explicit_data, root_dir=root_dir, project=project)
+    proj_root: str | None = None
     if registry_data is not None:
         _, proj_root = _extract_registry_overlay(registry_data, project)
-        if proj_root is not None:
-            return resolve_workspace_root(cfg_root=proj_root)
+
+    if root_dir is not None:
+        resolved_root = resolve_workspace_root(cfg_root=root_dir)
+        _validate_root_project_conflict(resolved_root, project, proj_root)
+        return resolved_root
+
+    if proj_root is not None:
+        return resolve_workspace_root(cfg_root=proj_root)
 
     return resolve_workspace_root()
 
@@ -309,6 +338,7 @@ def load_gdt_config(
     Raises:
         FileNotFoundError: If an explicit config_path or GDT_CONFIG does not exist.
         KeyError: If an explicit project name is not found in the registry.
+        ValueError: If both root_dir and project are provided and resolve to different roots.
     """
     explicit_data = _load_explicit_config(config_path)
     registry_data = _resolve_registry_data(explicit_data, root_dir=root_dir, project=project)
@@ -318,8 +348,11 @@ def load_gdt_config(
     if registry_data is not None:
         registry_overlay, registry_root = _extract_registry_overlay(registry_data, project)
 
-    # --- Resolve Target Root ---
+    # --- Resolve Target Root & Validate Root/Project Parity ---
     root = _resolve_target_root(root_dir, registry_root)
+    if root_dir is not None:
+        _validate_root_project_conflict(root, project, registry_root)
+
     merged: dict[str, Any] = copy.deepcopy(DEFAULT_GDT_CONFIG)
 
     # --- Layer 1: Target Repo pyproject.toml ([tool.gen_desk_tools]) ---

@@ -43,7 +43,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "FALLBACK_DEFAULT_PROJECT",
@@ -145,7 +145,7 @@ def _read_toml_data(registry_file: Path | None) -> dict[str, Any]:
         return {}
     with registry_file.open("rb") as handle:
         loaded: dict[str, Any] = tomllib.load(handle)
-        return loaded
+    return loaded
 
 
 def _read_toml_default_project(registry_data: dict[str, Any]) -> str:
@@ -173,18 +173,6 @@ def _resolve_single_target_root(
         project=effective_project,
         config_path=config_path,
     )
-    if root_dir is not None and effective_project is not None:
-        project_root = resolve_project_root(
-            root_dir=None,
-            project=effective_project,
-            config_path=config_path,
-        )
-        if target_root.resolve() != project_root.resolve():
-            raise ValueError(
-                f"Conflicting single-root targets: --root ({target_root}) != "
-                f"--project '{effective_project}' ({project_root})."
-            )
-
     cfg = load_gdt_config(
         root_dir=target_root,
         config_path=config_path,
@@ -395,7 +383,7 @@ def _emit_intake_summary(
     if purged_files:
         print(f"Purged {len(purged_files)} unparseable file(s):")
         for purged in purged_files:
-            print(f"  x  {purged}")
+            print(f"  x {purged}")
     if not moved_files and not purged_files:
         print("No files were relocated.")
 
