@@ -13,7 +13,6 @@ Classes:
 Functions:
     _on_off: Format a boolean toggle as ``ON`` or ``OFF`` for display.
     _rebuild_logger: Reconfigure the ``gd-menu`` logger from session flags.
-    _validate_root_project_pair: Guard against conflicting --root and --project.
     _init_session: Resolve root, load config, and build the initial session.
     apply_project_switch: Reload root, config, and logger for a new project.
 """
@@ -35,7 +34,7 @@ from gen_desk_tools.core.config import (
 from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import MODE_TARGETS
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "VALID_MODES",
@@ -121,27 +120,6 @@ def _rebuild_logger(session: MenuSession, cfg: dict[str, Any]) -> logging.Logger
     )
 
 
-def _validate_root_project_pair(
-    root: Path,
-    root_arg: Path | None,
-    project_arg: str | None,
-    config_path: Path | None,
-) -> None:
-    """Raise ValueError when --root and --project point to conflicting roots."""
-    if root_arg is None or project_arg is None:
-        return
-    project_root = resolve_project_root(
-        root_dir=None,
-        project=project_arg,
-        config_path=config_path,
-    )
-    if root.resolve() != project_root.resolve():
-        raise ValueError(
-            f"Conflicting --root ({root.resolve()}) and --project '{project_arg}' "
-            f"(expected root {project_root.resolve()})."
-        )
-
-
 def _init_session(
     args: argparse.Namespace,
 ) -> tuple[MenuSession, dict[str, Any], logging.Logger] | None:
@@ -152,7 +130,6 @@ def _init_session(
             project=args.project,
             config_path=args.config,
         )
-        _validate_root_project_pair(root, args.root, args.project, args.config)
         cfg = load_gdt_config(root_dir=root, config_path=args.config, project=args.project)
     except Exception as exc:
         print(f"[ERROR] Failed to load GDT configuration: {exc}", file=sys.stderr)

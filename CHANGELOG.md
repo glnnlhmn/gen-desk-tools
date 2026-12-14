@@ -7,6 +7,11 @@ All notable changes to `gen-desk-tools` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to Semantic Versioning for release versions.
 
+## [Unreleased]
+
+### Fixed
+- Enforce conflicting `--root` and `--project` validation centrally in `core.config` (`resolve_project_root()` and `load_gdt_config()`) across all CLI entrypoints, removing duplicate checks from `menu.session` and `script_importer.intake` (#90).
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
