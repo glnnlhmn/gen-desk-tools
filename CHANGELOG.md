@@ -11,6 +11,7 @@ and this project adheres to Semantic Versioning for release versions.
 
 ### Fixed
 - Enforce conflicting `--root` and `--project` validation centrally in `core.config` (`resolve_project_root()` and `load_gdt_config()`) across all CLI entrypoints, removing duplicate checks from `menu.session` and `script_importer.intake` (#90).
+- Decode non-UTF-8 subprocess `stdout` and `stderr` bytes safely with `errors="replace"` in `core.process.run_command()` so Windows console output never raises `UnicodeDecodeError` (#103).
 
 ## [1.1.0] - 2026-12-09
 
