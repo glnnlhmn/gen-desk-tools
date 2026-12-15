@@ -15,7 +15,7 @@ import pytest
 
 from gen_desk_tools.core.process import CommandResult, run_command
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.3"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -44,7 +44,7 @@ def test_run_command_executes_python_echo_and_captures_stdout(tmp_path: Path) ->
 
 @pytest.mark.unit
 def test_run_command_passes_expected_arguments_to_injected_runner(tmp_path: Path) -> None:
-    """Verify run_command forwards command list, cwd, and UTF-8 capture flags to runner."""
+    """Verify run_command forwards command list, cwd, and UTF-8 replacement capture flags."""
     captured: dict[str, Any] = {}
 
     def fake_runner(cmd: list[str], **kwargs: Any) -> SimpleNamespace:
@@ -67,6 +67,7 @@ def test_run_command_passes_expected_arguments_to_injected_runner(tmp_path: Path
     assert captured["kwargs"]["capture_output"] is True
     assert captured["kwargs"]["text"] is True
     assert captured["kwargs"]["encoding"] == "utf-8"
+    assert captured["kwargs"]["errors"] == "replace"
     assert captured["kwargs"]["check"] is False
 
 
@@ -86,8 +87,29 @@ def test_run_command_normalizes_none_stdout_and_stderr_to_empty_strings() -> Non
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Error Handling
-# Note: Non-zero exit codes and OSError launch failures.
+# Note: Non-UTF-8 byte decoding, non-zero exit codes, and OSError launch failures.
 # ==========================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_run_command_replaces_non_utf8_bytes_in_stdout_and_stderr(tmp_path: Path) -> None:
+    """Verify non-UTF-8 subprocess output is decoded with replacement characters."""
+    # Emit raw invalid UTF-8 bytes to both stdout and stderr to simulate CP1252 console output.
+    snippet = (
+        "import sys; "
+        "sys.stdout.buffer.write(b'out-\\xff\\xfe\\n'); "
+        "sys.stderr.buffer.write(b'err-\\xff\\xfe\\n')"
+    )
+    result = run_command([sys.executable, "-c", snippet], cwd=tmp_path)
+
+    assert result.ok is True
+    assert result.returncode == 0
+    assert result.stdout.startswith("out-")
+    assert "\ufffd" in result.stdout
+    assert result.stderr.startswith("err-")
+    assert "\ufffd" in result.stderr
+    assert result.error == ""
 
 
 @pytest.mark.regression

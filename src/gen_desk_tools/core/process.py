@@ -5,8 +5,8 @@ Standardized subprocess execution wrapper for GenDesk Tools.
 Operational Role:
     Provides a uniform, testable subprocess interface shared across GenDesk
     Tools subpackages (git queries, pytest coverage, mypy, and Ruff) so command
-    invocation, UTF-8 text capture, and OSError launch failures are handled
-    consistently.
+    invocation, resilient UTF-8 text capture, and OSError launch failures are
+    handled consistently.
 
 Classes:
     CommandResult: Immutable normalized result of a subprocess execution.
@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "CommandResult",
@@ -55,9 +55,11 @@ def run_command(
 ) -> CommandResult:
     """Execute an external command and return a normalized CommandResult.
 
-    Captures UTF-8 text stdout and stderr with check=False and converts OSError
-    launch failures (e.g., missing executables) into a CommandResult with
-    returncode=1 and a populated error string.
+    Captures UTF-8 text stdout and stderr with ``errors="replace"`` and
+    ``check=False`` so non-UTF-8 console bytes (such as Windows CP1252 output)
+    never raise ``UnicodeDecodeError``. Converts ``OSError`` launch failures
+    (e.g., missing executables) into a ``CommandResult`` with ``returncode=1``
+    and a populated ``error`` string.
 
     Args:
         command: Executable and argument sequence.
@@ -66,12 +68,14 @@ def run_command(
     """
     cmd_tuple = tuple(str(part) for part in command)
     try:
+        # Use errors="replace" so non-UTF-8 Windows console bytes never crash decoding.
         proc = runner(
             list(cmd_tuple),
             cwd=cwd,
             capture_output=True,
             text=True,
             encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError as exc:
