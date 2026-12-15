@@ -4,8 +4,9 @@ Atomic file writes, protected-domain checks, and Safe Backup routing primitives.
 
 Operational Role:
     Ensures all GenDesk Tools filesystem mutations write through sibling temporary
-    files with atomic os.replace swaps and route pre-write .bk snapshots into
-    isolated archive/backups_<project>/ directories (in-root or out-of-root).
+    files with atomic os.replace swaps (hardened with bounded WinError 32 retry
+    backoff) and route pre-write .bk snapshots into isolated
+    archive/backups_<project>/ directories (in-root or out-of-root).
 
 Functions:
     atomic_write_text: Write UTF-8 text atomically via a sibling temp file.
@@ -17,17 +18,19 @@ Functions:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import shutil
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_operational_dir, to_posix_rel
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "atomic_copy",
@@ -36,6 +39,28 @@ __all__ = [
     "is_protected_domain",
     "resolve_backup_dir",
 ]
+
+# Bounded exponential backoff tuning for Windows / Google Drive desktop sync locks
+_MAX_REPLACE_ATTEMPTS = 4
+_BASE_REPLACE_BACKOFF_SECONDS = 0.1
+
+
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Atomically replace dst with src, retrying transient PermissionError locks.
+
+    Uses bounded exponential backoff (0.1s * 2^(attempt - 1) across 4 attempts)
+    to recover from transient Windows / Google Drive indexing locks (WinError 32)
+    before re-raising on persistent failure.
+    """
+    for attempt in range(1, _MAX_REPLACE_ATTEMPTS + 1):  # pragma: no branch
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt >= _MAX_REPLACE_ATTEMPTS:
+                raise
+            # Backoff sequence: 0.1s, 0.2s, 0.4s before attempts 2, 3, and 4
+            time.sleep(_BASE_REPLACE_BACKOFF_SECONDS * (2 ** (attempt - 1)))
 
 
 def atomic_write_text(target: Path, content: str, encoding: str = "utf-8") -> None:
@@ -51,10 +76,11 @@ def atomic_write_text(target: Path, content: str, encoding: str = "utf-8") -> No
     try:
         with os.fdopen(fd, "w", encoding=encoding, newline="\n") as handle:
             handle.write(content)
-        os.replace(tmp_path, target)
+        _replace_with_retry(tmp_path, target)
     except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink()
+        # Suppress secondary OSError during temp cleanup so original error propagates
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
         raise
 
 
@@ -78,10 +104,11 @@ def atomic_copy(src: Path, dst: Path) -> None:
 
     try:
         shutil.copy2(src, tmp_path)
-        os.replace(tmp_path, dst)
+        _replace_with_retry(tmp_path, dst)
     except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink()
+        # Suppress secondary OSError during temp cleanup so original error propagates
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
         raise
 
 
