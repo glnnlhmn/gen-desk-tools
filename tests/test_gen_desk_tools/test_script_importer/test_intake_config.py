@@ -11,10 +11,11 @@ from typing import Any
 
 import pytest
 
+from gen_desk_tools.core import config as core_config
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.3"
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
@@ -80,10 +81,26 @@ def test_registry_discovery_env_root_and_fallback_paths(
     assert run_intake(root_dir=target_project, project="target_proj") == 0
 
     monkeypatch.delenv("GDT_CONFIG", raising=False)
-    monkeypatch.setattr(intake_mod, "find_registry_file", lambda **_kw: None)
+    monkeypatch.setattr(core_config, "find_registry_file", lambda **_kw: None)
     monkeypatch.setattr(intake_mod, "resolve_workspace_root", lambda **_kw: tmp_path)
     (tmp_path / "gen_desk_tools.toml").write_text("", encoding="utf-8")
     (target_project / "download").mkdir(parents=True)
+    assert run_intake(root_dir=target_project) == 0
+
+
+@pytest.mark.unit
+def test_run_intake_handles_no_registry_file_found(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify run_intake proceeds cleanly when resolve_registry_path returns None."""
+    target_project = tmp_path / "no_registry_proj"
+    target_project.mkdir(parents=True)
+    (target_project / "download").mkdir(parents=True)
+    monkeypatch.delenv("GDT_CONFIG", raising=False)
+    monkeypatch.setattr(intake_mod, "resolve_registry_path", lambda **_kw: None)
+    monkeypatch.setattr(intake_mod, "resolve_workspace_root", lambda **_kw: target_project)
+
     assert run_intake(root_dir=target_project) == 0
 
 
@@ -98,7 +115,7 @@ def test_shared_download_dir_registry_and_non_dict_branches(
     reg_dl = tmp_path / "reg_dl"
     reg_dl.mkdir(parents=True)
 
-    assert intake_mod._read_toml_data(None) == {}
+    assert core_config.resolve_default_project(None) == core_config.DEFAULT_PROJECT_NAME
 
     cfg_non_dict: dict[str, Any] = {
         "script_importer": "invalid",
@@ -139,9 +156,9 @@ def test_registry_fallthrough_and_workspace_download_dir_override(
     empty_root = tmp_path / "no_local_registry"
     empty_root.mkdir(parents=True)
     monkeypatch.delenv("GDT_CONFIG", raising=False)
-    monkeypatch.setattr(intake_mod, "find_registry_file", lambda **_kw: None)
-    assert intake_mod._locate_effective_registry(root_dir=empty_root, config_path=None) is None
-    assert intake_mod._locate_effective_registry(root_dir=None, config_path=None) is None
+    monkeypatch.setattr(core_config, "find_registry_file", lambda **_kw: None)
+    assert core_config.resolve_registry_path(root_dir=empty_root, config_path=None) is None
+    assert core_config.resolve_registry_path(root_dir=None, config_path=None) is None
 
     monkeypatch.setattr(intake_mod, "resolve_workspace_root", lambda **_kw: empty_root)
     custom_ws_dl = tmp_path / "custom_ws_dl"

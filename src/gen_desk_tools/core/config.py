@@ -11,6 +11,8 @@ Operational Role:
 Functions:
     deep_merge: Recursively merge two configuration dictionaries without mutation.
     find_registry_file: Locate gen_desk_tools.toml via GDT_CONFIG, upward walk, or repo root.
+    resolve_registry_path: Resolve active registry path across env, explicit config, root, or walk.
+    resolve_default_project: Read default_project from registry data with DEFAULT_PROJECT_NAME fallback.
     list_registered_projects: Return sorted project keys from the active registry file.
     resolve_project_root: Resolve the active workspace root from --root, --project, or registry.
     load_gdt_config: Load and merge GenDesk Tools settings across all active layers.
@@ -26,7 +28,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_workspace_root
 
-__version__ = "1.1.0+build.2"
+__version__ = "1.1.0+build.3"
 
 __all__ = [
     "DEFAULT_GDT_CONFIG",
@@ -37,7 +39,9 @@ __all__ = [
     "find_registry_file",
     "list_registered_projects",
     "load_gdt_config",
+    "resolve_default_project",
     "resolve_project_root",
+    "resolve_registry_path",
 ]
 
 GDT_REGISTRY_FILENAME = "gen_desk_tools.toml"
@@ -98,7 +102,7 @@ def _load_toml_file(path: Path) -> dict[str, Any]:
     """Read and parse a TOML file from disk in binary mode."""
     with path.open("rb") as handle:
         data: dict[str, Any] = tomllib.load(handle)
-    return data
+        return data
 
 
 def _load_explicit_config(config_path: Path | None) -> dict[str, Any] | None:
@@ -140,6 +144,45 @@ def find_registry_file(
             return package_repo_candidate
 
     return None
+
+
+def resolve_registry_path(
+    *,
+    root_dir: Path | None = None,
+    config_path: Path | None = None,
+) -> Path | None:
+    """Locate the active registry TOML from GDT_CONFIG, config_path, root_dir, or walk.
+
+    Raises:
+        FileNotFoundError: If GDT_CONFIG or config_path points to a nonexistent file.
+    """
+    env_cfg = os.environ.get(GDT_CONFIG_ENV_VAR, "").strip()
+    if env_cfg:
+        candidate = Path(env_cfg).resolve()
+        if not candidate.is_file():
+            raise FileNotFoundError(f"{GDT_CONFIG_ENV_VAR} file not found: {candidate}")
+        return candidate
+
+    if config_path is not None:
+        resolved_cfg = config_path.resolve()
+        if not resolved_cfg.is_file():
+            raise FileNotFoundError(f"Explicit config file not found: {resolved_cfg}")
+        return resolved_cfg
+
+    if root_dir is not None:
+        local_registry = root_dir.resolve() / GDT_REGISTRY_FILENAME
+        if local_registry.is_file():
+            return local_registry
+
+    return find_registry_file(start_dir=root_dir)
+
+
+def resolve_default_project(registry_data: dict[str, Any] | None) -> str:
+    """Read default_project from registry data, falling back to DEFAULT_PROJECT_NAME."""
+    if not registry_data:
+        return DEFAULT_PROJECT_NAME
+    raw_default = str(registry_data.get("default_project", "")).strip()
+    return raw_default if raw_default else DEFAULT_PROJECT_NAME
 
 
 def list_registered_projects(
