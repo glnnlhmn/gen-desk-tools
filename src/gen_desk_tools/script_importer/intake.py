@@ -4,10 +4,10 @@ Hermetic file intake orchestrator for GenDesk Script Importer (gd-import / gsi).
 
 Operational Role:
     Resolves a single target project root using default_project from
-    gen_desk_tools.toml (falling back to 'gen-desk' only when omitted), locates
-    the single shared downloads directory from gen_desk_tools.toml / GDT config,
-    parses routing headers relative to the target project root, enforces mandatory
-    Safe Backups on protected domains (with out-of-root archive/log/report
+    gen_desk_tools.toml (falling back to DEFAULT_PROJECT_NAME only when omitted),
+    locates the single shared downloads directory from gen_desk_tools.toml / GDT
+    config, parses routing headers relative to the target project root, enforces
+    mandatory Safe Backups on protected domains (with out-of-root archive/log/report
     support), supports --no-prompts and -q/--quiet execution, and relocates
     staged files across drives/roots via copy -> verify -> delete.
 
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import sys
 import tomllib
 from pathlib import Path
@@ -29,11 +28,12 @@ from gen_desk_tools.core.backup import atomic_copy, create_safe_backup, is_prote
 from gen_desk_tools.core.cli import prompt_yes_no
 from gen_desk_tools.core.config import (
     DEFAULT_GDT_CONFIG,
-    GDT_CONFIG_ENV_VAR,
+    DEFAULT_PROJECT_NAME,
     GDT_REGISTRY_FILENAME,
-    find_registry_file,
     load_gdt_config,
+    resolve_default_project,
     resolve_project_root,
+    resolve_registry_path,
 )
 from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import (
@@ -43,14 +43,11 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.2"
+__version__ = "1.1.0+build.3"
 
 __all__ = [
-    "FALLBACK_DEFAULT_PROJECT",
     "run_intake",
 ]
-
-FALLBACK_DEFAULT_PROJECT = "gen-desk"
 
 
 def _sha256_file(path: Path) -> str:
@@ -112,48 +109,6 @@ def _copy_verify_and_delete(
     return True
 
 
-def _locate_effective_registry(
-    *,
-    root_dir: Path | None,
-    config_path: Path | None,
-) -> Path | None:
-    """Locate the active registry TOML from GDT_CONFIG, config_path, root_dir, or walk."""
-    env_cfg = os.environ.get(GDT_CONFIG_ENV_VAR, "").strip()
-    if env_cfg:
-        candidate = Path(env_cfg).resolve()
-        if not candidate.is_file():
-            raise FileNotFoundError(f"{GDT_CONFIG_ENV_VAR} file not found: {candidate}")
-        return candidate
-
-    if config_path is not None:
-        resolved_cfg = config_path.resolve()
-        if not resolved_cfg.is_file():
-            raise FileNotFoundError(f"Explicit config file not found: {resolved_cfg}")
-        return resolved_cfg
-
-    if root_dir is not None:
-        local_registry = root_dir.resolve() / GDT_REGISTRY_FILENAME
-        if local_registry.is_file():
-            return local_registry
-
-    return find_registry_file(start_dir=root_dir)
-
-
-def _read_toml_data(registry_file: Path | None) -> dict[str, Any]:
-    """Load parsed TOML dictionary from registry_file or return empty dict."""
-    if registry_file is None:
-        return {}
-    with registry_file.open("rb") as handle:
-        loaded: dict[str, Any] = tomllib.load(handle)
-    return loaded
-
-
-def _read_toml_default_project(registry_data: dict[str, Any]) -> str:
-    """Read default_project from registry data, falling back to 'gen-desk'."""
-    raw_default = str(registry_data.get("default_project", "")).strip()
-    return raw_default if raw_default else FALLBACK_DEFAULT_PROJECT
-
-
 def _resolve_single_target_root(
     *,
     root_dir: Path | None,
@@ -161,16 +116,22 @@ def _resolve_single_target_root(
     config_path: Path | None,
 ) -> tuple[Path, dict[str, Any], Path | None, dict[str, Any]]:
     """Resolve one target project root and merged GDT config without multi-root ambiguity."""
-    registry_file = _locate_effective_registry(root_dir=root_dir, config_path=config_path)
-    registry_data = _read_toml_data(registry_file)
-    toml_default_project = _read_toml_default_project(registry_data)
+    registry_file = resolve_registry_path(root_dir=root_dir, config_path=config_path)
+    registry_data: dict[str, Any] = {}
+    if registry_file is not None:
+        with registry_file.open("rb") as handle:
+            registry_data = tomllib.load(handle)
+
+    toml_default_project = resolve_default_project(registry_data)
     effective_project = (
         project if project is not None else (None if root_dir is not None else toml_default_project)
     )
 
     target_root = resolve_project_root(
         root_dir=root_dir,
-        project=effective_project,
+        project=effective_project or DEFAULT_PROJECT_NAME
+        if root_dir is None
+        else effective_project,
         config_path=config_path,
     )
     cfg = load_gdt_config(
