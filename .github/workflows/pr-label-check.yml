@@ -1,0 +1,55 @@
+# Path: .github/workflows/pr-label-check.yml
+name: PR Label Check
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  require_canonical_label:
+    name: Require Canonical Category Label
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify PR has at least one canonical label
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const canonicalLabels = new Set([
+              'bug',
+              'ci',
+              'cli',
+              'config',
+              'database',
+              'dependencies',
+              'documentation',
+              'enhancement',
+              'git-hooks',
+              'gsi',
+              'maintainability',
+              'metrics',
+              'quality',
+              'refactor',
+              'release',
+              'structure',
+              'tech-debt',
+              'testing',
+            ]);
+
+            const prLabels = (context.payload.pull_request?.labels || []).map(
+              (label) => label.name
+            );
+            const matched = prLabels.filter((name) => canonicalLabels.has(name));
+
+            if (matched.length === 0) {
+              core.setFailed(
+                `PR #${context.issue.number} needs at least one canonical label ` +
+                `(${[...canonicalLabels].join(', ')}). ` +
+                `Run: gh pr edit ${context.issue.number} --add-label "<label>"`
+              );
+              return;
+            }
+
+            core.info(`Canonical label(s) found: ${matched.join(', ')}`);

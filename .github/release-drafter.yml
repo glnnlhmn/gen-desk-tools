@@ -1,0 +1,92 @@
+# Path: .github/release-drafter.yml
+name-template: 'v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+
+# Uses plain-English imperative PR titles (no Conventional Commit prefixes required)
+change-template: '- $TITLE (#$NUMBER) @$AUTHOR'
+change-title-escapes: '\<*_&'
+
+categories:
+  - title: '🚀 Features'
+    labels:
+      - 'enhancement'
+  - title: '🐛 Bug Fixes'
+    labels:
+      - 'bug'
+  - title: '♻️ Refactoring & Tech Debt'
+    labels:
+      - 'refactor'
+      - 'tech-debt'
+      - 'maintainability'
+      - 'structure'
+  - title: '🧪 Testing & Quality'
+    labels:
+      - 'testing'
+      - 'quality'
+      - 'metrics'
+  - title: '⚙️ CI, Config & Tooling'
+    labels:
+      - 'ci'
+      - 'config'
+      - 'git-hooks'
+      - 'cli'
+      - 'gsi'
+      - 'database'
+  - title: '📚 Documentation'
+    labels:
+      - 'documentation'
+  - title: '📦 Dependencies'
+    labels:
+      - 'dependencies'
+
+exclude-labels:
+  - 'release'
+
+version-resolver:
+  major:
+    labels: []
+  minor:
+    labels:
+      - 'enhancement'
+  patch:
+    labels:
+      - 'bug'
+      - 'refactor'
+      - 'tech-debt'
+      - 'maintainability'
+      - 'structure'
+      - 'testing'
+      - 'quality'
+      - 'metrics'
+      - 'ci'
+      - 'config'
+      - 'git-hooks'
+      - 'cli'
+      - 'gsi'
+      - 'database'
+      - 'documentation'
+      - 'dependencies'
+  default: patch
+
+autolabeler:
+  - label: 'testing'
+    files:
+      - 'tests/**'
+  - label: 'ci'
+    files:
+      - '.github/**'
+      - 'crisp.toml'
+  - label: 'git-hooks'
+    files:
+      - '.githooks/**'
+  - label: 'documentation'
+    files:
+      - '*.md'
+      - 'docs/**'
+
+template: |
+  ## What's Changed
+
+  $CHANGES
+
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
