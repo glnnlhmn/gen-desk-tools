@@ -2,37 +2,90 @@
 # Path: .githooks/commit-msg
 set -euo pipefail
 
-MSG_FILE="${1:?commit-msg hook requires message file path}"
-
-if [[ -z "${VIRTUAL_ENV:-}" && -d "/c/venvs/gen-desk-tools/Scripts" ]]; then
-    export PATH="/c/venvs/gen-desk-tools/Scripts:${PATH}"
+if command -v python >/dev/null 2>&1; then
+  PYTHON_BIN="python"
+elif command -v python3 >/dev/null 2>&1; then
+  PYTHON_BIN="python3"
+else
+  echo "commit-msg: neither 'python' nor 'python3' found in PATH." >&2
+  exit 1
 fi
 
-python - "$MSG_FILE" <<'PY'
-import pathlib
+"$PYTHON_BIN" - "$1" <<'EOF'
+from __future__ import annotations
+
+from pathlib import Path
+import re
 import sys
 import tomllib
 
-msg_path = pathlib.Path(sys.argv[1])
-cfg = tomllib.loads(pathlib.Path("crisp.toml").read_text(encoding="utf-8"))
-hooks = cfg.get("hooks", {})
-steps = hooks.get("commit_msg", [])
-max_len = int(hooks.get("max_subject_length", 72))
+CONVENTIONAL_PREFIX_RE = re.compile(
+    r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\([^)]+\))?!?:\s+",
+    re.IGNORECASE,
+)
 
-lines = [
-    line for line in msg_path.read_text(encoding="utf-8").splitlines()
-    if not line.startswith("#")
-]
-subject = lines[0].strip() if lines else ""
 
-if "non_empty" in steps and not subject:
-    print("[crisp commit-msg] Blocked: commit message subject cannot be empty.", file=sys.stderr)
-    sys.exit(1)
+def _load_max_subject_length() -> int:
+    crisp_path = Path("crisp.toml")
+    if not crisp_path.is_file():
+        return 72
+    try:
+        data = tomllib.loads(crisp_path.read_text(encoding="utf-8"))
+        return int(data.get("hooks", {}).get("max_subject_length", 72))
+    except (OSError, ValueError, TypeError):
+        return 72
 
-if "subject_length" in steps and len(subject) > max_len:
-    print(
-        f"[crisp commit-msg] Blocked: subject is {len(subject)} chars (max {max_len}).",
-        file=sys.stderr,
-    )
-    sys.exit(1)
-PY
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("commit-msg: missing commit message file argument.", file=sys.stderr)
+        return 1
+
+    msg_path = Path(sys.argv[1])
+    raw_lines = msg_path.read_text(encoding="utf-8").splitlines()
+    lines = [line for line in raw_lines if not line.startswith("#")]
+
+    if not lines or not lines[0].strip():
+        print("commit-msg: commit message cannot be empty.", file=sys.stderr)
+        return 1
+
+    subject = lines[0].strip()
+
+    if subject.startswith(("Merge ", "Revert ", "fixup! ", "squash! ")):
+        return 0
+
+    errors: list[str] = []
+    max_len = _load_max_subject_length()
+
+    if len(subject) > max_len:
+        errors.append(
+            f"Subject is {len(subject)} characters (max {max_len} from crisp.toml)."
+        )
+
+    if CONVENTIONAL_PREFIX_RE.match(subject):
+        errors.append(
+            "Do not use Conventional Commit prefixes (e.g. 'feat:', 'fix:'). "
+            "Use clear, imperative plain English instead."
+        )
+
+    if not subject[0].isupper():
+        errors.append("Subject must start with an uppercase letter.")
+
+    if subject.endswith("."):
+        errors.append("Subject must not end with a trailing period.")
+
+    if len(lines) > 1 and lines[1].strip() != "":
+        errors.append("Leave a blank line between the subject line and commit body.")
+
+    if errors:
+        print("commit-msg: formatting check failed:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+EOF
