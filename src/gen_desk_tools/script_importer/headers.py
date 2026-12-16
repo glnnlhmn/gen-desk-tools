@@ -8,6 +8,11 @@ Operational Role:
     plain-text downloads, and Jupyter Notebook formats to extract canonical
     workspace destination paths while enforcing root containment guards.
 
+    For YAML (.yml, .yaml) and TOML (.toml) files, Line-1 hash-comment
+    ``# Path: <relative/path>`` headers take precedence over body ``_path`` /
+    ``path`` keys found in lines 1-3 so workflow and config files cannot be
+    hijacked by schema keys.
+
 Functions:
     parse_metadata_header: Extract destination filename and resolved workspace path.
 """
@@ -21,7 +26,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import ensure_within_root
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.4"
 
 __all__ = [
     "HEADER_SCAN_LINES",
@@ -30,7 +35,7 @@ __all__ = [
 
 HEADER_SCAN_LINES = 3
 
-_TRAILING_DELIMS_RE = re.compile(r'(?:[\s\-]*-->|[\s\-]*\*/|\s*"""|\s*\'\'\'|--+)\s*$')
+_TRAILING_DELIMS_RE = re.compile(r'(?:[\s\-]*-->|[\s\-]*\*/|\s*"""|\s*\x27\x27\x27|--+)\s*$')
 _YAML_FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n(.*?)\r?\n---", re.DOTALL)
 
 
@@ -92,7 +97,7 @@ def _extract_generic_path(head_block: str) -> tuple[str | None, str | None]:
         target_path = docstring_m.group(1).strip()
     else:
         generic_m = re.search(
-            r"^[ \t]*(?:#|<!--|//|/\*|\*)*[ \t]*Path:[ \t]*[\"'`]?([^\r\n>\"\*]+)[\"'`]?",
+            r"^[ \t]*(?:#|<!--|//|/\*|\*)+[ \t]*Path:[ \t]*[\"'`]?([^\r\n>\"\*]+)[\"'`]?",
             head_block,
             re.MULTILINE | re.IGNORECASE,
         )
@@ -100,7 +105,7 @@ def _extract_generic_path(head_block: str) -> tuple[str | None, str | None]:
             target_path = generic_m.group(1).strip()
 
     name_m = re.search(
-        r"^[ \t]*(?:#|<!--|//|/\*|\*)*[ \t]*Name:[ \t]*[\"'`]?([^\r\n>\*/\"'`]+)[\"'`]?",
+        r"^[ \t]*(?:#|<!--|//|/\*|\*)+[ \t]*Name:[ \t]*[\"'`]?([^\r\n>\*/\"'`]+)[\"'`]?",
         head_block,
         re.MULTILINE | re.IGNORECASE,
     )
@@ -121,7 +126,13 @@ def _extract_raw_header_pair(
             return _extract_ipynb_path(content)
         except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
             return None, None
-    if suffix in (".json", ".toml", ".yaml", ".yml", ".txt"):
+    # Prioritize Line-1 # Path: hash-comment headers on YAML/TOML over body keys.
+    if suffix in (".toml", ".yaml", ".yml"):
+        gen_name, gen_path = _extract_generic_path(head_block)
+        if gen_path:
+            return gen_name, gen_path
+        return _extract_structured_path(head_block)
+    if suffix in (".json", ".txt"):
         return _extract_structured_path(head_block)
     if suffix == ".md":
         if _YAML_FRONTMATTER_RE.match(content):
