@@ -12,7 +12,7 @@ import pytest
 
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -99,6 +99,48 @@ def test_parse_metadata_header_json_toml_yaml_and_txt_extract_structured_paths(
         parse_metadata_header(txt_toml, tmp_path)[1]
         == (tmp_path / "gtemp/gsi_test/sample_settings.toml").resolve()
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("filename", "raw_text", "expected_name", "expected_rel"),
+    [
+        (
+            "ci.yml",
+            "# Path: .github/workflows/ci.yml\npath: ignored/override.yml\n",
+            "ci.yml",
+            ".github/workflows/ci.yml",
+        ),
+        (
+            "template.yaml",
+            "  \t# Path: .github/ISSUE_TEMPLATE/bug.yaml\npath: ignored.yaml\n",
+            "bug.yaml",
+            ".github/ISSUE_TEMPLATE/bug.yaml",
+        ),
+        (
+            "crisp.toml",
+            '# Path: crisp.toml\npath = "ignored.toml"\n',
+            "crisp.toml",
+            "crisp.toml",
+        ),
+    ],
+    ids=["yml_hash_wins", "yaml_hash_leading_ws_wins", "toml_hash_wins"],
+)
+def test_parse_metadata_header_hash_path_precedes_body_keys_for_yaml_and_toml(
+    tmp_path: Path,
+    filename: str,
+    raw_text: str,
+    expected_name: str,
+    expected_rel: str,
+) -> None:
+    """Verify Line-1 # Path: headers take precedence over body path keys on YAML and TOML."""
+    staged = tmp_path / filename
+    staged.write_text(raw_text, encoding="utf-8")
+
+    name, dest = parse_metadata_header(staged, tmp_path)
+
+    assert name == expected_name
+    assert dest == (tmp_path / expected_rel).resolve()
 
 
 @pytest.mark.unit
@@ -251,8 +293,33 @@ def test_parse_metadata_header_ipynb_without_path_in_metadata_or_cells_returns_n
             "bom_item.json",
             "schemas/bom_item.json",
         ),
+        (
+            "bom_yml.yml",
+            "# Path: .github/workflows/bom_ci.yml\r\nname: CI\r\n",
+            "bom_ci.yml",
+            ".github/workflows/bom_ci.yml",
+        ),
+        (
+            "bom_yaml.yaml",
+            "  # Path: config/bom_cfg.yaml\r\nenabled: true\r\n",
+            "bom_cfg.yaml",
+            "config/bom_cfg.yaml",
+        ),
+        (
+            "bom_toml.toml",
+            '# Path: config/bom_tool.toml\r\nversion = "1.0"\r\n',
+            "bom_tool.toml",
+            "config/bom_tool.toml",
+        ),
     ],
-    ids=["py_bom_crlf", "md_bom_crlf", "json_bom_crlf"],
+    ids=[
+        "py_bom_crlf",
+        "md_bom_crlf",
+        "json_bom_crlf",
+        "yml_bom_crlf",
+        "yaml_bom_crlf",
+        "toml_bom_crlf",
+    ],
 )
 def test_parse_metadata_header_handles_utf8_bom_and_crlf(
     tmp_path: Path,
@@ -261,7 +328,7 @@ def test_parse_metadata_header_handles_utf8_bom_and_crlf(
     expected_name: str,
     expected_rel: str,
 ) -> None:
-    """Verify UTF-8 BOM and CRLF line endings parse cleanly across .py, .md, and .json."""
+    """Verify UTF-8 BOM and CRLF line endings parse cleanly across all supported formats."""
     # Rare test (RARE-03): Windows editors often emit UTF-8 BOM + CRLF headers.
     staged = tmp_path / filename
     staged.write_bytes(b"\xef\xbb\xbf" + raw_text.encode("utf-8"))
@@ -299,5 +366,17 @@ def test_parse_metadata_header_missing_header_or_root_escape_returns_none(
     escape = tmp_path / "escape.py"
     escape.write_text('"""Path: ../../outside.py"""\n', encoding="utf-8")
 
+    escape_yml = tmp_path / "escape.yml"
+    escape_yml.write_text("# Path: ../../outside.yml\n", encoding="utf-8")
+
+    escape_toml = tmp_path / "escape.toml"
+    escape_toml.write_text("# Path: ../../outside.toml\n", encoding="utf-8")
+
+    missing_yml = tmp_path / "no_header.yaml"
+    missing_yml.write_text("enabled: true\n", encoding="utf-8")
+
     assert parse_metadata_header(no_header, tmp_path) == (None, None)
     assert parse_metadata_header(escape, tmp_path) == (None, None)
+    assert parse_metadata_header(escape_yml, tmp_path) == (None, None)
+    assert parse_metadata_header(escape_toml, tmp_path) == (None, None)
+    assert parse_metadata_header(missing_yml, tmp_path) == (None, None)
