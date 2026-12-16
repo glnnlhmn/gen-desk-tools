@@ -6,10 +6,12 @@ Operational Role:
     Resolves a single target project root using default_project from
     gen_desk_tools.toml (falling back to DEFAULT_PROJECT_NAME only when omitted),
     locates the single shared downloads directory from gen_desk_tools.toml / GDT
-    config, parses routing headers relative to the target project root, enforces
-    mandatory Safe Backups on protected domains (with out-of-root archive/log/report
-    support), supports --no-prompts and -q/--quiet execution, and relocates
-    staged files across drives/roots via copy -> verify -> delete.
+    config, routes gtemp/ headers to the configured gtemp_dir (defaulting to
+    C:/gen_desk_local/gtemp unless an explicit --root is provided), enforces
+    mandatory Safe Backups on protected domains (skipping backups and overwrite
+    prompts for gtemp/ scratch items), supports --no-prompts and -q/--quiet
+    execution, and relocates staged files across drives/roots via
+    copy -> verify -> delete.
 
 Functions:
     run_intake: Execute the end-to-end shared-download intake and relocation workflow.
@@ -20,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -37,17 +40,20 @@ from gen_desk_tools.core.config import (
 )
 from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import (
+    ensure_within_root,
     resolve_operational_dir,
     resolve_workspace_root,
     to_posix_rel,
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.3"
+__version__ = "1.1.0+build.4"
 
 __all__ = [
     "run_intake",
 ]
+
+DEFAULT_GTEMP_DIR = Path("C:/gen_desk_local/gtemp")
 
 
 def _sha256_file(path: Path) -> str:
@@ -204,6 +210,48 @@ def _resolve_shared_download_dir(
     return resolve_operational_dir(anchor_root, effective_cfg, "download_dir", default_dl)
 
 
+def _resolve_gtemp_dir(
+    cfg: dict[str, Any],
+    explicit_root: Path | None,
+) -> Path:
+    """Resolve the destination directory for gtemp/ scratch headers.
+
+    When explicit_root (--root) is passed, gtemp/ stays anchored under that root.
+    Otherwise, use configured workspace.gtemp_dir (defaulting to
+    C:/gen_desk_local/gtemp, then tempfile.gettempdir() if unset).
+    """
+    if explicit_root is not None:
+        return (explicit_root / "gtemp").resolve()
+
+    ws = cfg.get("workspace", {})
+    raw_gtemp = ws.get("gtemp_dir") if isinstance(ws, dict) else None
+    if raw_gtemp and str(raw_gtemp).strip() and str(raw_gtemp).strip() != "gtemp":
+        return Path(str(raw_gtemp)).expanduser().resolve()
+
+    if DEFAULT_GTEMP_DIR.parent.exists():
+        return DEFAULT_GTEMP_DIR.resolve()
+    return Path(tempfile.gettempdir()).resolve()
+
+
+def _reroute_gtemp_destination(
+    dest_path: Path,
+    resolved_root: Path,
+    gtemp_dir: Path,
+) -> tuple[Path, bool]:
+    """Reroute destinations under <root>/gtemp/ into gtemp_dir with traversal guard."""
+    rel_posix = to_posix_rel(dest_path, resolved_root)
+    if not (rel_posix == "gtemp" or rel_posix.startswith("gtemp/")):
+        return dest_path, False
+
+    sub_rel = rel_posix.removeprefix("gtemp/").lstrip("/")
+    if not sub_rel or sub_rel == "gtemp":
+        return gtemp_dir, True
+
+    candidate = (gtemp_dir / sub_rel).resolve()
+    ensure_within_root(candidate, gtemp_dir)
+    return candidate, True
+
+
 def _handle_unparseable_candidate(
     candidate: Path,
     download_dir_display: str,
@@ -247,12 +295,13 @@ def _relocate_candidate(
     cfg: dict[str, Any],
     *,
     force: bool,
+    is_gtemp: bool = False,
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
 ) -> str | None:
     """Apply Safe Backup / overwrite policy and copy -> verify -> delete candidate."""
-    if dest_path.is_file():
+    if dest_path.is_file() and not is_gtemp:
         if is_protected_domain(dest_path, root_dir, cfg):
             # Protected domains always receive a Safe Backup, even under --force
             create_safe_backup(dest_path, root_dir, cfg, logger=logger)
@@ -267,7 +316,7 @@ def _relocate_candidate(
     if not _copy_verify_and_delete(candidate, dest_path, logger):
         return None
 
-    rel_dest = to_posix_rel(dest_path, root_dir)
+    rel_dest = dest_path.as_posix() if is_gtemp else to_posix_rel(dest_path, root_dir)
     logger.info("FILE_CREATED: %s", rel_dest)
     return rel_dest
 
@@ -278,6 +327,7 @@ def _process_candidates(
     cfg: dict[str, Any],
     download_dir_display: str,
     *,
+    gtemp_dir: Path,
     force: bool,
     clean: bool,
     no_prompts: bool,
@@ -306,12 +356,14 @@ def _process_candidates(
                 purged_files.append(candidate.name)
             continue
 
+        dest_path, is_gtemp = _reroute_gtemp_destination(dest_path, resolved_root, gtemp_dir)
         rel_dest = _relocate_candidate(
             candidate,
             dest_path,
             resolved_root,
             cfg,
-            force=force,
+            force=force or is_gtemp,
+            is_gtemp=is_gtemp,
             no_prompts=no_prompts,
             quiet=quiet,
             logger=logger,
@@ -382,6 +434,7 @@ def run_intake(
     )
     download_dir = _resolve_shared_download_dir(resolved_root, cfg, registry_file, registry_data)
     download_dir_display = download_dir.as_posix()
+    gtemp_dir = _resolve_gtemp_dir(cfg, explicit_root=root_dir)
 
     if not download_dir.is_dir():
         logger.error("Download directory not found at %s", download_dir)
@@ -399,6 +452,7 @@ def run_intake(
         resolved_root,
         cfg,
         download_dir_display,
+        gtemp_dir=gtemp_dir,
         force=force,
         clean=clean,
         no_prompts=no_prompts,
