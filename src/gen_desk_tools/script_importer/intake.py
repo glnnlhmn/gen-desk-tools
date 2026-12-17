@@ -7,11 +7,12 @@ Operational Role:
     gen_desk_tools.toml (falling back to DEFAULT_PROJECT_NAME only when omitted),
     locates the single shared downloads directory from gen_desk_tools.toml / GDT
     config, routes gtemp/ headers to the configured gtemp_dir (defaulting to
-    C:/gen_desk_local/gtemp unless an explicit --root is provided), enforces
-    mandatory Safe Backups on protected domains (skipping backups and overwrite
-    prompts for gtemp/ scratch items), supports --no-prompts and -q/--quiet
-    execution, and relocates staged files across drives/roots via
-    copy -> verify -> delete.
+    C:/gen_desk_local/gtemp unless an explicit --root is provided), resolves
+    intra-batch destination collisions using st_mtime_ns (newest wins; exact
+    timestamp ties are blocked and left in downloads), enforces mandatory Safe
+    Backups on protected domains (skipping backups and overwrite prompts for
+    gtemp/ scratch items), supports --no-prompts and -q/--quiet execution, and
+    relocates staged files across drives/roots via copy -> verify -> delete.
 
 Functions:
     run_intake: Execute the end-to-end shared-download intake and relocation workflow.
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import sys
 import tempfile
 import tomllib
@@ -47,7 +49,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.4"
+__version__ = "1.1.0+build.8"
 
 __all__ = [
     "run_intake",
@@ -288,6 +290,118 @@ def _handle_unparseable_candidate(
     return False
 
 
+def _group_entries_by_destination(
+    entries: list[tuple[Path, Path, bool]],
+) -> dict[str, list[tuple[Path, Path, bool]]]:
+    """Group parsed intake entries by normalized resolved destination path."""
+    grouped: dict[str, list[tuple[Path, Path, bool]]] = {}
+    for entry in entries:
+        dest_key = os.path.normcase(str(entry[1].resolve()))
+        grouped.setdefault(dest_key, []).append(entry)
+    return grouped
+
+
+def _log_collision_tie(
+    dest_path: Path,
+    tied_entries: list[tuple[Path, Path, bool]],
+    *,
+    quiet: bool,
+    logger: logging.Logger,
+) -> None:
+    """Log and optionally print an intra-batch timestamp-tie collision error."""
+    tied_names = ", ".join(entry[0].name for entry in tied_entries)
+    logger.error(
+        "Collision for %s: identical timestamp on [%s]; skipping all.",
+        dest_path,
+        tied_names,
+    )
+    if not quiet:
+        print(
+            f"[ERROR] Intra-batch collision for '{dest_path.name}': "
+            f"identical timestamps ({tied_names}). Left in downloads."
+        )
+
+
+def _log_collision_winner(
+    dest_path: Path,
+    winner: tuple[Path, Path, bool],
+    group: list[tuple[Path, Path, bool]],
+    *,
+    quiet: bool,
+    logger: logging.Logger,
+) -> None:
+    """Log and optionally print the winning newest duplicate and skipped older files."""
+    older_names = ", ".join(entry[0].name for entry in group if entry[0] != winner[0])
+    logger.warning(
+        "Duplicate destination %s: importing newest '%s', skipping older [%s].",
+        dest_path,
+        winner[0].name,
+        older_names,
+    )
+    if not quiet:
+        print(
+            f"[WARN] Duplicate destination '{dest_path.name}': importing newest "
+            f"'{winner[0].name}'; skipped older ({older_names}). "
+            "Run 'gd-import -c' to clean downloads."
+        )
+
+
+def _select_collision_winner(
+    group: list[tuple[Path, Path, bool]],
+    *,
+    quiet: bool,
+    logger: logging.Logger,
+) -> tuple[Path, Path, bool] | None:
+    """Select the newest candidate by st_mtime_ns or return None on an exact timestamp tie."""
+    stamped = [(entry, entry[0].stat().st_mtime_ns) for entry in group]
+    max_mtime = max(mtime for _, mtime in stamped)
+    newest = [entry for entry, mtime in stamped if mtime == max_mtime]
+    dest_path = group[0][1]
+
+    if len(newest) > 1:
+        _log_collision_tie(dest_path, newest, quiet=quiet, logger=logger)
+        return None
+
+    winner = newest[0]
+    _log_collision_winner(dest_path, winner, group, quiet=quiet, logger=logger)
+    return winner
+
+
+def _resolve_batch_collisions(
+    entries: list[tuple[Path, Path, bool]],
+    *,
+    quiet: bool,
+    logger: logging.Logger,
+) -> tuple[list[tuple[Path, Path, bool]], bool]:
+    """Resolve intra-batch destination collisions using st_mtime_ns.
+
+    When multiple staged files target the same normalized destination path:
+    - If a single candidate has the newest modification time, select it and
+      skip the older duplicate(s), leaving them in download_dir.
+    - If two or more newest candidates share the exact same st_mtime_ns,
+      block all tied candidates for that destination and flag a collision.
+
+    Returns:
+        Tuple of ``(selected_entries, has_collision)``.
+    """
+    grouped = _group_entries_by_destination(entries)
+    selected: list[tuple[Path, Path, bool]] = []
+    has_collision = False
+
+    for group in grouped.values():
+        if len(group) == 1:
+            selected.append(group[0])
+            continue
+
+        winner = _select_collision_winner(group, quiet=quiet, logger=logger)
+        if winner is None:
+            has_collision = True
+        else:
+            selected.append(winner)
+
+    return selected, has_collision
+
+
 def _relocate_candidate(
     candidate: Path,
     dest_path: Path,
@@ -333,14 +447,17 @@ def _process_candidates(
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
-) -> tuple[list[str], list[str]]:
-    """Parse, validate, relocate, or purge all staged candidate files.
+) -> tuple[list[str], list[str], bool]:
+    """Parse, resolve intra-batch collisions, relocate, or purge staged candidates.
 
     Returns:
-        Tuple of ``(moved_files, purged_files)`` relative/filename lists.
+        Tuple of ``(moved_files, purged_files, has_collision)``.
     """
     moved_files: list[str] = []
     purged_files: list[str] = []
+    parsed_entries: list[tuple[Path, Path, bool]] = []
+
+    # --- Pass 1: Parse headers and separate unparseable files ---
     for candidate in candidates:
         target_name, dest_path = parse_metadata_header(candidate, resolved_root)
         if not target_name or not dest_path:
@@ -357,6 +474,17 @@ def _process_candidates(
             continue
 
         dest_path, is_gtemp = _reroute_gtemp_destination(dest_path, resolved_root, gtemp_dir)
+        parsed_entries.append((candidate, dest_path, is_gtemp))
+
+    # --- Pass 2: Resolve intra-batch collisions before writing ---
+    selected_entries, has_collision = _resolve_batch_collisions(
+        parsed_entries,
+        quiet=quiet,
+        logger=logger,
+    )
+
+    # --- Pass 3: Relocate winning candidates ---
+    for candidate, dest_path, is_gtemp in selected_entries:
         rel_dest = _relocate_candidate(
             candidate,
             dest_path,
@@ -370,7 +498,8 @@ def _process_candidates(
         )
         if rel_dest is not None:
             moved_files.append(rel_dest)
-    return moved_files, purged_files
+
+    return moved_files, purged_files, has_collision
 
 
 def _list_intake_candidates(download_dir: Path) -> list[Path]:
@@ -447,7 +576,7 @@ def run_intake(
             print(f"No intake candidates found in {download_dir_display}/.")
         return 0
 
-    moved_files, purged_files = _process_candidates(
+    moved_files, purged_files, has_collision = _process_candidates(
         candidates,
         resolved_root,
         cfg,
@@ -460,4 +589,4 @@ def run_intake(
         logger=logger,
     )
     _emit_intake_summary(moved_files, purged_files, quiet=quiet)
-    return 0
+    return 1 if has_collision else 0
