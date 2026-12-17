@@ -17,7 +17,7 @@ import pytest
 from gen_desk_tools.script_importer import cli
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.3"
 
 
 def _close_gd_import_logger() -> None:
@@ -36,14 +36,15 @@ def _close_gd_import_logger() -> None:
 
 @pytest.mark.smoke
 @pytest.mark.unit
-def test_build_parser_parses_safety_clean_and_common_flags() -> None:
-    """Verify build_parser registers -f, --no-prompts, -c, -q, --debug, --config, --root, --project."""
+def test_build_parser_parses_safety_clean_dry_run_and_common_flags() -> None:
+    """Verify build_parser registers -f, --no-prompts, -c, -n, -q, --debug, --config, --root, --project."""
     parser = cli.build_parser()
     args = parser.parse_args(
         [
             "-f",
             "--no-prompts",
             "-c",
+            "-n",
             "-q",
             "--config",
             "custom.toml",
@@ -57,6 +58,7 @@ def test_build_parser_parses_safety_clean_and_common_flags() -> None:
     assert args.force is True
     assert args.no_prompts is True
     assert args.clean is True
+    assert args.dry_run is True
     assert args.quiet is True
     assert args.config == Path("custom.toml")
     assert args.root == Path("/repo")
@@ -65,7 +67,7 @@ def test_build_parser_parses_safety_clean_and_common_flags() -> None:
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: CLI argument forwarding, --no-prompts, and -q/--quiet execution.
+# Note: CLI argument forwarding, --no-prompts, --dry-run, and -q/--quiet execution.
 # ==========================================================================
 
 
@@ -73,7 +75,7 @@ def test_build_parser_parses_safety_clean_and_common_flags() -> None:
 def test_main_forwards_none_project_when_omitted_and_passes_flags(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify main() forwards project=None when omitted so TOML default_project governs."""
+    """Verify main() forwards project=None when omitted and passes dry_run/clean/safety flags."""
     captured: dict[str, Any] = {}
 
     def _fake_run_intake(**kwargs: Any) -> int:
@@ -83,12 +85,13 @@ def test_main_forwards_none_project_when_omitted_and_passes_flags(
     monkeypatch.setattr(cli, "run_intake", _fake_run_intake)
 
     with pytest.raises(SystemExit) as exc_info:
-        cli.main(["-f", "--no-prompts", "-c", "-q"])
+        cli.main(["-f", "--no-prompts", "-c", "-n", "-q"])
 
     assert exc_info.value.code == 0
     assert captured["force"] is True
     assert captured["no_prompts"] is True
     assert captured["clean"] is True
+    assert captured["dry_run"] is True
     assert captured["quiet"] is True
     assert captured["project"] is None
 

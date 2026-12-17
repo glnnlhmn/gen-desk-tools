@@ -18,7 +18,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.6"
+__version__ = "1.1.0+build.9"
 
 
 # ==========================================================================
@@ -73,8 +73,143 @@ def test_run_intake_copies_verifies_and_deletes_staged_file(
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Empty downloads, missing download dir, skip/clean/overwrite, collisions, >10 MB hash.
+# Note: Empty downloads, missing download dir, skip/clean/dry-run/overwrite, collisions, >10 MB hash.
 # ==========================================================================
+
+
+@pytest.mark.regression
+def test_run_intake_dry_run_previews_move_overwrite_and_duplicates_without_mutation(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify #117: dry_run prints planned move/overwrite and skipped duplicates without writing."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "projects" / "gen_desk"
+    target_project.mkdir(parents=True)
+    archive_dir = tmp_path / "out_archive"
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="gen_desk",
+        target_project_root=target_project,
+        archive_dir=archive_dir,
+        logs_dir=tmp_path / "out_logs",
+        default_project="gen_desk",
+        protected_domains=["src/"],
+    )
+
+    existing_dest = target_project / "src" / "existing.py"
+    existing_dest.parent.mkdir(parents=True)
+    existing_dest.write_text('"""Path: src/existing.py"""\nV = 0\n', encoding="utf-8")
+
+    staged_overwrite = shared_downloads / "existing.py"
+    staged_overwrite.write_text('"""Path: src/existing.py"""\nV = 1\n', encoding="utf-8")
+    older_dup = shared_downloads / "dup.py"
+    older_dup.write_text('"""Path: src/dup.py"""\nVERSION = "old"\n', encoding="utf-8")
+    newer_dup = shared_downloads / "dup (1).py"
+    newer_dup.write_text('"""Path: src/dup.py"""\nVERSION = "new"\n', encoding="utf-8")
+    os.utime(older_dup, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+    os.utime(newer_dup, ns=(1_700_000_005_000_000_000, 1_700_000_005_000_000_000))
+
+    code = run_intake(project="gen_desk", config_path=registry, dry_run=True)
+
+    assert code == 0
+    assert existing_dest.read_text(encoding="utf-8") == '"""Path: src/existing.py"""\nV = 0\n'
+    assert staged_overwrite.is_file()
+    assert older_dup.is_file()
+    assert newer_dup.is_file()
+    assert not (target_project / "src" / "dup.py").exists()
+    assert not archive_dir.exists() or not any(archive_dir.rglob("*.bk"))
+    out = capsys.readouterr().out
+    assert "[DRY RUN] Would overwrite: existing.py -> src/existing.py" in out
+    assert "[DRY RUN] Would move: dup (1).py -> src/dup.py" in out
+    assert "skipped older (dup.py)" in out
+    assert "[DRY RUN] Planned 2 relocation(s). No files were modified." in out
+
+
+@pytest.mark.regression
+def test_run_intake_dry_run_clean_lists_files_without_deleting_or_prompting(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify #117: -c -n lists files that would be removed without prompting or deleting."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "projects" / "gen_desk"
+    target_project.mkdir(parents=True)
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="gen_desk",
+        target_project_root=target_project,
+        logs_dir=tmp_path / "out_logs",
+        default_project="gen_desk",
+    )
+
+    staged = shared_downloads / "stale.txt"
+    staged.write_text("stale\n", encoding="utf-8")
+
+    def _should_not_prompt(_msg: str) -> bool:
+        raise AssertionError("dry_run must not prompt")
+
+    monkeypatch.setattr(intake_mod, "prompt_yes_no", _should_not_prompt)
+
+    code = run_intake(project="gen_desk", config_path=registry, clean=True, dry_run=True)
+
+    assert code == 0
+    assert staged.is_file()
+    out = capsys.readouterr().out
+    assert "[DRY RUN] Would delete 1 file(s)" in out
+    assert "  x stale.txt" in out
+
+
+@pytest.mark.regression
+def test_run_intake_dry_run_quiet_and_no_relocations_branch(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify quiet=True suppresses dry-run stdout and empty plan prints no-relocations notice."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "projects" / "gen_desk"
+    target_project.mkdir(parents=True)
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="gen_desk",
+        target_project_root=target_project,
+        logs_dir=tmp_path / "out_logs",
+        default_project="gen_desk",
+    )
+
+    stray = shared_downloads / "stray.txt"
+    stray.write_text("no header\n", encoding="utf-8")
+
+    assert run_intake(project="gen_desk", config_path=registry, dry_run=True) == 0
+    assert "[DRY RUN] No files would be relocated." in capsys.readouterr().out
+
+    assert run_intake(project="gen_desk", config_path=registry, dry_run=True, quiet=True) == 0
+    assert capsys.readouterr().out == ""
+
+    assert (
+        run_intake(project="gen_desk", config_path=registry, clean=True, dry_run=True, quiet=True)
+        == 0
+    )
+    assert capsys.readouterr().out == ""
+    assert stray.is_file()
+
+    # Valid staged file with quiet=True covers the non-printing branch in _preview_relocation
+    valid = shared_downloads / "quiet_preview.py"
+    valid.write_text('"""Path: src/quiet_preview.py"""\nQ = 1\n', encoding="utf-8")
+    assert run_intake(project="gen_desk", config_path=registry, dry_run=True, quiet=True) == 0
+    assert capsys.readouterr().out == ""
+    assert valid.is_file()
+    assert not (target_project / "src" / "quiet_preview.py").exists()
 
 
 @pytest.mark.regression
@@ -306,7 +441,7 @@ def test_run_intake_clean_prompts_once_and_skips_import(
     assert not (target_project / "docs" / "note.md").exists()
     out = capsys.readouterr().out
     assert "Cleaned 2 file(s)" in out
-    assert "  x " not in out
+    assert " x " not in out
 
 
 @pytest.mark.regression
@@ -336,7 +471,7 @@ def test_run_intake_clean_force_verbose_lists_deleted_files(
     assert not junk.exists()
     out = capsys.readouterr().out
     assert "Cleaned 1 file(s)" in out
-    assert "  x junk.txt" in out
+    assert " x junk.txt" in out
 
 
 @pytest.mark.regression

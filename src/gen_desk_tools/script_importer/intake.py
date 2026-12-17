@@ -7,7 +7,8 @@ Operational Role:
     gen_desk_tools.toml (falling back to DEFAULT_PROJECT_NAME only when omitted),
     locates the single shared downloads directory from gen_desk_tools.toml / GDT
     config, supports standalone -c/--clean mode (prompts once for all visible
-    files unless -f is passed, shuts down importing), routes gtemp/ headers to
+    files unless -f is passed, shuts down importing), supports -n/--dry-run
+    preview mode without mutating disk or prompting, routes gtemp/ headers to
     the configured gtemp_dir (defaulting to C:/gen_desk_local/gtemp unless an
     explicit --root is provided), resolves intra-batch destination collisions
     using st_mtime_ns (newest wins; exact timestamp ties are blocked and left
@@ -51,7 +52,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.12"
+__version__ = "1.1.0+build.15"
 
 __all__ = [
     "run_intake",
@@ -257,31 +258,35 @@ def _reroute_gtemp_destination(
     return candidate, True
 
 
-def _clean_download_dir(
+def _preview_clean_download_dir(
     candidates: list[Path],
     download_dir_display: str,
     *,
-    force: bool,
-    no_prompts: bool,
+    quiet: bool,
+    logger: logging.Logger,
+) -> list[str]:
+    """Log and print a dry-run preview for standalone -c/--clean mode."""
+    logger.info(
+        "DRY_RUN clean: would delete %d file(s) from %s/.",
+        len(candidates),
+        download_dir_display,
+    )
+    if not quiet:
+        print(f"[DRY RUN] Would delete {len(candidates)} file(s) from {download_dir_display}/:")
+        for candidate in candidates:
+            print(f"  x {candidate.name}")
+    return []
+
+
+def _delete_staged_files(
+    candidates: list[Path],
+    download_dir_display: str,
+    *,
     verbose: bool,
     quiet: bool,
     logger: logging.Logger,
 ) -> list[str]:
-    """Delete all visible staged files in download_dir with a single prompt.
-
-    Returns:
-        List of deleted filenames.
-    """
-    count = len(candidates)
-    names = ", ".join(c.name for c in candidates)
-    prompt_msg = f"Delete all {count} file(s) from {download_dir_display}/ ({names})?"
-    confirmed = force or (not no_prompts and prompt_yes_no(prompt_msg))
-    if not confirmed:
-        logger.info("Clean cancelled: kept %d file(s) in %s/.", count, download_dir_display)
-        if not quiet:
-            print("Clean cancelled. No files were deleted.")
-        return []
-
+    """Unlink staged candidate files and emit an optional summary."""
     deleted: list[str] = []
     for candidate in candidates:
         candidate.unlink(missing_ok=True)
@@ -294,6 +299,49 @@ def _clean_download_dir(
             for name in deleted:
                 print(f"  x {name}")
     return deleted
+
+
+def _clean_download_dir(
+    candidates: list[Path],
+    download_dir_display: str,
+    *,
+    force: bool,
+    dry_run: bool = False,
+    no_prompts: bool,
+    verbose: bool,
+    quiet: bool,
+    logger: logging.Logger,
+) -> list[str]:
+    """Delete all visible staged files in download_dir with a single prompt.
+
+    Returns:
+        List of deleted filenames (empty when cancelled or under dry_run).
+    """
+    if dry_run:
+        return _preview_clean_download_dir(
+            candidates,
+            download_dir_display,
+            quiet=quiet,
+            logger=logger,
+        )
+
+    count = len(candidates)
+    names = ", ".join(c.name for c in candidates)
+    prompt_msg = f"Delete all {count} file(s) from {download_dir_display}/ ({names})?"
+    confirmed = force or (not no_prompts and prompt_yes_no(prompt_msg))
+    if not confirmed:
+        logger.info("Clean cancelled: kept %d file(s) in %s/.", count, download_dir_display)
+        if not quiet:
+            print("Clean cancelled. No files were deleted.")
+        return []
+
+    return _delete_staged_files(
+        candidates,
+        download_dir_display,
+        verbose=verbose,
+        quiet=quiet,
+        logger=logger,
+    )
 
 
 def _handle_unparseable_candidate(
@@ -420,6 +468,53 @@ def _resolve_batch_collisions(
     return selected, has_collision
 
 
+def _preview_relocation(
+    candidate: Path,
+    dest_path: Path,
+    root_dir: Path,
+    *,
+    is_gtemp: bool,
+    quiet: bool,
+    logger: logging.Logger,
+) -> str:
+    """Log and print a dry-run preview line without modifying disk or prompting."""
+    rel_dest = dest_path.as_posix() if is_gtemp else to_posix_rel(dest_path, root_dir)
+    action = "overwrite" if dest_path.is_file() else "move"
+    logger.info("DRY_RUN %s: %s -> %s", action.upper(), candidate.name, rel_dest)
+    if not quiet:
+        print(f"[DRY RUN] Would {action}: {candidate.name} -> {rel_dest}")
+    return rel_dest
+
+
+def _apply_overwrite_policy(
+    candidate: Path,
+    dest_path: Path,
+    root_dir: Path,
+    cfg: dict[str, Any],
+    *,
+    force: bool,
+    is_gtemp: bool,
+    no_prompts: bool,
+    quiet: bool,
+    logger: logging.Logger,
+) -> bool:
+    """Enforce Safe Backup on protected domains and prompt before non-protected overwrites."""
+    if not (dest_path.is_file() and not is_gtemp):
+        return True
+    if is_protected_domain(dest_path, root_dir, cfg):
+        # Protected domains always receive a Safe Backup, even under --force
+        create_safe_backup(dest_path, root_dir, cfg, logger=logger)
+        return True
+    if force:
+        return True
+    if no_prompts or not prompt_yes_no(f"Overwrite destination '{dest_path.name}'?"):
+        logger.info("Skipped relocation: %s", candidate.name)
+        if not quiet:
+            print(f"Skipped relocation: {candidate.name}")
+        return False
+    return True
+
+
 def _relocate_candidate(
     candidate: Path,
     dest_path: Path,
@@ -427,22 +522,35 @@ def _relocate_candidate(
     cfg: dict[str, Any],
     *,
     force: bool,
+    dry_run: bool = False,
     is_gtemp: bool = False,
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
 ) -> str | None:
     """Apply Safe Backup / overwrite policy and copy -> verify -> delete candidate."""
-    if dest_path.is_file() and not is_gtemp:
-        if is_protected_domain(dest_path, root_dir, cfg):
-            # Protected domains always receive a Safe Backup, even under --force
-            create_safe_backup(dest_path, root_dir, cfg, logger=logger)
-        elif not force:
-            if no_prompts or not prompt_yes_no(f"Overwrite destination '{dest_path.name}'?"):
-                logger.info("Skipped relocation: %s", candidate.name)
-                if not quiet:
-                    print(f"Skipped relocation: {candidate.name}")
-                return None
+    if dry_run:
+        return _preview_relocation(
+            candidate,
+            dest_path,
+            root_dir,
+            is_gtemp=is_gtemp,
+            quiet=quiet,
+            logger=logger,
+        )
+
+    if not _apply_overwrite_policy(
+        candidate,
+        dest_path,
+        root_dir,
+        cfg,
+        force=force,
+        is_gtemp=is_gtemp,
+        no_prompts=no_prompts,
+        quiet=quiet,
+        logger=logger,
+    ):
+        return None
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     if not _copy_verify_and_delete(candidate, dest_path, logger):
@@ -460,11 +568,12 @@ def _process_candidates(
     *,
     gtemp_dir: Path,
     force: bool,
+    dry_run: bool = False,
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
 ) -> tuple[list[str], bool]:
-    """Parse, resolve intra-batch collisions, and relocate staged candidates.
+    """Parse, resolve intra-batch collisions, and relocate or preview staged candidates.
 
     Returns:
         Tuple of ``(moved_files, has_collision)``.
@@ -489,7 +598,7 @@ def _process_candidates(
         logger=logger,
     )
 
-    # --- Pass 3: Relocate winning candidates ---
+    # --- Pass 3: Relocate or preview winning candidates ---
     for candidate, dest_path, is_gtemp in selected_entries:
         rel_dest = _relocate_candidate(
             candidate,
@@ -497,6 +606,7 @@ def _process_candidates(
             resolved_root,
             cfg,
             force=force or is_gtemp,
+            dry_run=dry_run,
             is_gtemp=is_gtemp,
             no_prompts=no_prompts,
             quiet=quiet,
@@ -533,10 +643,17 @@ def _list_intake_candidates(
 def _emit_intake_summary(
     moved_files: list[str],
     *,
+    dry_run: bool = False,
     quiet: bool,
 ) -> None:
-    """Print relocated file summary to stdout unless quiet mode is active."""
+    """Print relocated or dry-run file summary to stdout unless quiet mode is active."""
     if quiet:
+        return
+    if dry_run:
+        if moved_files:
+            print(f"[DRY RUN] Planned {len(moved_files)} relocation(s). No files were modified.")
+        else:
+            print("[DRY RUN] No files would be relocated.")
         return
     if moved_files:
         print("Intake completed successfully. Relocated files:")
@@ -550,6 +667,7 @@ def run_intake(
     *,
     force: bool = False,
     clean: bool = False,
+    dry_run: bool = False,
     no_prompts: bool = False,
     verbose: bool = False,
     debug: bool = False,
@@ -597,6 +715,7 @@ def run_intake(
             candidates,
             download_dir_display,
             force=force,
+            dry_run=dry_run,
             no_prompts=no_prompts,
             verbose=verbose,
             quiet=quiet,
@@ -610,9 +729,10 @@ def run_intake(
         cfg,
         gtemp_dir=gtemp_dir,
         force=force,
+        dry_run=dry_run,
         no_prompts=no_prompts,
         quiet=quiet,
         logger=logger,
     )
-    _emit_intake_summary(moved_files, quiet=quiet)
+    _emit_intake_summary(moved_files, dry_run=dry_run, quiet=quiet)
     return 1 if has_collision else 0
