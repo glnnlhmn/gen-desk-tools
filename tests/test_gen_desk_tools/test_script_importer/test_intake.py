@@ -18,7 +18,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.5"
+__version__ = "1.1.0+build.6"
 
 
 # ==========================================================================
@@ -449,6 +449,30 @@ def test_run_intake_clean_force_preserves_partial_downloads(
     assert run_intake(config_path=registry, clean=True, force=True) == 0
     assert partial.is_file()
     assert not finished.exists()
+
+
+@pytest.mark.regression
+def test_list_intake_candidates_logs_notice_for_subdirectories(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Verify #118: visible subdirectories are ignored and logged at INFO level."""
+    dl_dir = tmp_path / "downloads"
+    dl_dir.mkdir()
+    keep = dl_dir / "ready.py"
+    keep.write_text('"""Path: src/ready.py"""\n', encoding="utf-8")
+    (dl_dir / "nested_folder").mkdir()
+    (dl_dir / ".hidden_dir").mkdir()
+
+    logger = logging.getLogger("gd-import-test-subdir")
+    with caplog.at_level(logging.INFO, logger="gd-import-test-subdir"):
+        found = intake_mod._list_intake_candidates(dl_dir, logger=logger)
+
+    assert found == [keep]
+    assert "Ignoring subdirectory (not traversed): nested_folder/" in caplog.text
+    assert ".hidden_dir" not in caplog.text
+    # Calling without logger also ignores subdirectories cleanly
+    assert intake_mod._list_intake_candidates(dl_dir) == [keep]
 
 
 # ==========================================================================

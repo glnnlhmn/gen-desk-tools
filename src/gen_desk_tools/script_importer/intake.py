@@ -51,7 +51,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.10"
+__version__ = "1.1.0+build.12"
 
 __all__ = [
     "run_intake",
@@ -513,10 +513,14 @@ def _list_intake_candidates(
     *,
     logger: logging.Logger | None = None,
 ) -> list[Path]:
-    """Return sorted visible files staged inside download_dir, ignoring partial downloads."""
+    """Return sorted visible files in download_dir, ignoring partial downloads and subdirs."""
     candidates: list[Path] = []
     for item in sorted(download_dir.iterdir()):
-        if not item.is_file() or item.name.startswith("."):
+        if item.name.startswith("."):
+            continue
+        if item.is_dir():
+            if logger is not None:
+                logger.info("Ignoring subdirectory (not traversed): %s/", item.name)
             continue
         if item.suffix.lower() in PARTIAL_DOWNLOAD_SUFFIXES:
             if logger is not None:
