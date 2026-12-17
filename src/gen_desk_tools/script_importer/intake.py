@@ -51,13 +51,14 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.9"
+__version__ = "1.1.0+build.10"
 
 __all__ = [
     "run_intake",
 ]
 
 DEFAULT_GTEMP_DIR = Path("C:/gen_desk_local/gtemp")
+PARTIAL_DOWNLOAD_SUFFIXES: frozenset[str] = frozenset({".crdownload", ".part", ".tmp"})
 
 
 def _sha256_file(path: Path) -> str:
@@ -507,11 +508,22 @@ def _process_candidates(
     return moved_files, has_collision
 
 
-def _list_intake_candidates(download_dir: Path) -> list[Path]:
-    """Return sorted visible files staged inside download_dir."""
-    return sorted(
-        item for item in download_dir.iterdir() if item.is_file() and not item.name.startswith(".")
-    )
+def _list_intake_candidates(
+    download_dir: Path,
+    *,
+    logger: logging.Logger | None = None,
+) -> list[Path]:
+    """Return sorted visible files staged inside download_dir, ignoring partial downloads."""
+    candidates: list[Path] = []
+    for item in sorted(download_dir.iterdir()):
+        if not item.is_file() or item.name.startswith("."):
+            continue
+        if item.suffix.lower() in PARTIAL_DOWNLOAD_SUFFIXES:
+            if logger is not None:
+                logger.info("Ignoring active partial download: %s", item.name)
+            continue
+        candidates.append(item)
+    return candidates
 
 
 def _emit_intake_summary(
@@ -570,7 +582,7 @@ def run_intake(
         print(f"Error: Download directory not found at {download_dir}", file=sys.stderr)
         return 1
 
-    candidates = _list_intake_candidates(download_dir)
+    candidates = _list_intake_candidates(download_dir, logger=logger)
     if not candidates:
         if not quiet:
             print(f"No intake candidates found in {download_dir_display}/.")
