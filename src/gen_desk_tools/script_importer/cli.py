@@ -4,8 +4,8 @@ Command-line interface entrypoint for GenDesk Script Importer (gd-import / gsi).
 
 Operational Role:
     Registers shared gen_desk_tools.core CLI flags and mutating safety flags
-    (-f/--force, --no-prompts) alongside -c/--clean, forwarding --project /
-    --root / --config / -q to script_importer.intake.run_intake().
+    (-f/--force, --no-prompts) alongside standalone -c/--clean, forwarding
+    --project / --root / --config / -q to script_importer.intake.run_intake().
 
 Functions:
     build_parser: Construct the ArgumentParser for gd-import.
@@ -20,7 +20,7 @@ import sys
 from gen_desk_tools.core.cli import add_common_args, add_safety_args
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "build_parser",
@@ -40,7 +40,10 @@ def build_parser() -> argparse.ArgumentParser:
         "-c",
         "--clean",
         action="store_true",
-        help="Prompt to delete unparseable staged files lacking valid headers from downloads.",
+        help=(
+            "Delete all visible staged files in the download directory "
+            "(skips importing; prompts once unless -f is passed)."
+        ),
     )
     return parser
 

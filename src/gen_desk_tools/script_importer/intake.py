@@ -6,16 +6,18 @@ Operational Role:
     Resolves a single target project root using default_project from
     gen_desk_tools.toml (falling back to DEFAULT_PROJECT_NAME only when omitted),
     locates the single shared downloads directory from gen_desk_tools.toml / GDT
-    config, routes gtemp/ headers to the configured gtemp_dir (defaulting to
-    C:/gen_desk_local/gtemp unless an explicit --root is provided), resolves
-    intra-batch destination collisions using st_mtime_ns (newest wins; exact
-    timestamp ties are blocked and left in downloads), enforces mandatory Safe
-    Backups on protected domains (skipping backups and overwrite prompts for
-    gtemp/ scratch items), supports --no-prompts and -q/--quiet execution, and
-    relocates staged files across drives/roots via copy -> verify -> delete.
+    config, supports standalone -c/--clean mode (prompts once for all visible
+    files unless -f is passed, shuts down importing), routes gtemp/ headers to
+    the configured gtemp_dir (defaulting to C:/gen_desk_local/gtemp unless an
+    explicit --root is provided), resolves intra-batch destination collisions
+    using st_mtime_ns (newest wins; exact timestamp ties are blocked and left
+    in downloads), enforces mandatory Safe Backups on protected domains
+    (skipping backups and overwrite prompts for gtemp/ scratch items), supports
+    --no-prompts and -q/--quiet execution, and relocates staged files across
+    drives/roots via copy -> verify -> delete.
 
 Functions:
-    run_intake: Execute the end-to-end shared-download intake and relocation workflow.
+    run_intake: Execute the end-to-end shared-download intake or cleanup workflow.
 """
 
 from __future__ import annotations
@@ -49,7 +51,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.8"
+__version__ = "1.1.0+build.9"
 
 __all__ = [
     "run_intake",
@@ -254,40 +256,55 @@ def _reroute_gtemp_destination(
     return candidate, True
 
 
-def _handle_unparseable_candidate(
-    candidate: Path,
+def _clean_download_dir(
+    candidates: list[Path],
     download_dir_display: str,
     *,
-    clean: bool,
     force: bool,
     no_prompts: bool,
+    verbose: bool,
     quiet: bool,
     logger: logging.Logger,
-) -> bool:
-    """Skip or purge a staged file lacking valid routing headers.
+) -> list[str]:
+    """Delete all visible staged files in download_dir with a single prompt.
 
     Returns:
-        True if the unparseable candidate was deleted, False otherwise.
+        List of deleted filenames.
     """
-    if not clean:
-        logger.info("Skipping %s: Missing valid metadata headers.", candidate.name)
+    count = len(candidates)
+    names = ", ".join(c.name for c in candidates)
+    prompt_msg = f"Delete all {count} file(s) from {download_dir_display}/ ({names})?"
+    confirmed = force or (not no_prompts and prompt_yes_no(prompt_msg))
+    if not confirmed:
+        logger.info("Clean cancelled: kept %d file(s) in %s/.", count, download_dir_display)
         if not quiet:
-            print(f"Skipping {candidate.name}: Missing valid metadata headers.")
-        return False
+            print("Clean cancelled. No files were deleted.")
+        return []
 
-    confirmed = force or (
-        not no_prompts
-        and prompt_yes_no(
-            f"Delete unparseable file '{candidate.name}' from {download_dir_display}/?"
-        )
-    )
-    if confirmed:
+    deleted: list[str] = []
+    for candidate in candidates:
         candidate.unlink(missing_ok=True)
         logger.info("PURGED: %s", candidate.name)
-        if not quiet:
-            print(f"Purged: {candidate.name}")
-        return True
-    return False
+        deleted.append(candidate.name)
+
+    if not quiet:
+        print(f"Cleaned {len(deleted)} file(s) from {download_dir_display}/:")
+        if verbose:
+            for name in deleted:
+                print(f"  x {name}")
+    return deleted
+
+
+def _handle_unparseable_candidate(
+    candidate: Path,
+    *,
+    quiet: bool,
+    logger: logging.Logger,
+) -> None:
+    """Log and optionally print a skip notice for a file lacking valid routing headers."""
+    logger.info("Skipping %s: Missing valid metadata headers.", candidate.name)
+    if not quiet:
+        print(f"Skipping {candidate.name}: Missing valid metadata headers.")
 
 
 def _group_entries_by_destination(
@@ -439,38 +456,26 @@ def _process_candidates(
     candidates: list[Path],
     resolved_root: Path,
     cfg: dict[str, Any],
-    download_dir_display: str,
     *,
     gtemp_dir: Path,
     force: bool,
-    clean: bool,
     no_prompts: bool,
     quiet: bool,
     logger: logging.Logger,
-) -> tuple[list[str], list[str], bool]:
-    """Parse, resolve intra-batch collisions, relocate, or purge staged candidates.
+) -> tuple[list[str], bool]:
+    """Parse, resolve intra-batch collisions, and relocate staged candidates.
 
     Returns:
-        Tuple of ``(moved_files, purged_files, has_collision)``.
+        Tuple of ``(moved_files, has_collision)``.
     """
     moved_files: list[str] = []
-    purged_files: list[str] = []
     parsed_entries: list[tuple[Path, Path, bool]] = []
 
-    # --- Pass 1: Parse headers and separate unparseable files ---
+    # --- Pass 1: Parse headers and skip unparseable files ---
     for candidate in candidates:
         target_name, dest_path = parse_metadata_header(candidate, resolved_root)
         if not target_name or not dest_path:
-            if _handle_unparseable_candidate(
-                candidate,
-                download_dir_display,
-                clean=clean,
-                force=force,
-                no_prompts=no_prompts,
-                quiet=quiet,
-                logger=logger,
-            ):
-                purged_files.append(candidate.name)
+            _handle_unparseable_candidate(candidate, quiet=quiet, logger=logger)
             continue
 
         dest_path, is_gtemp = _reroute_gtemp_destination(dest_path, resolved_root, gtemp_dir)
@@ -499,7 +504,7 @@ def _process_candidates(
         if rel_dest is not None:
             moved_files.append(rel_dest)
 
-    return moved_files, purged_files, has_collision
+    return moved_files, has_collision
 
 
 def _list_intake_candidates(download_dir: Path) -> list[Path]:
@@ -511,22 +516,17 @@ def _list_intake_candidates(download_dir: Path) -> list[Path]:
 
 def _emit_intake_summary(
     moved_files: list[str],
-    purged_files: list[str],
     *,
     quiet: bool,
 ) -> None:
-    """Print relocated and purged file summary to stdout unless quiet mode is active."""
+    """Print relocated file summary to stdout unless quiet mode is active."""
     if quiet:
         return
     if moved_files:
         print("Intake completed successfully. Relocated files:")
         for moved in moved_files:
             print(f"  -> {moved}")
-    if purged_files:
-        print(f"Purged {len(purged_files)} unparseable file(s):")
-        for purged in purged_files:
-            print(f"  x {purged}")
-    if not moved_files and not purged_files:
+    else:
         print("No files were relocated.")
 
 
@@ -542,7 +542,7 @@ def run_intake(
     project: str | None = None,
     config_path: Path | None = None,
 ) -> int:
-    """Execute the script importer intake pipeline and return a POSIX exit code."""
+    """Execute the script importer intake or standalone clean pipeline."""
     try:
         resolved_root, cfg, registry_file, registry_data = _resolve_single_target_root(
             root_dir=root_dir,
@@ -576,17 +576,27 @@ def run_intake(
             print(f"No intake candidates found in {download_dir_display}/.")
         return 0
 
-    moved_files, purged_files, has_collision = _process_candidates(
+    if clean:
+        _clean_download_dir(
+            candidates,
+            download_dir_display,
+            force=force,
+            no_prompts=no_prompts,
+            verbose=verbose,
+            quiet=quiet,
+            logger=logger,
+        )
+        return 0
+
+    moved_files, has_collision = _process_candidates(
         candidates,
         resolved_root,
         cfg,
-        download_dir_display,
         gtemp_dir=gtemp_dir,
         force=force,
-        clean=clean,
         no_prompts=no_prompts,
         quiet=quiet,
         logger=logger,
     )
-    _emit_intake_summary(moved_files, purged_files, quiet=quiet)
+    _emit_intake_summary(moved_files, quiet=quiet)
     return 1 if has_collision else 0

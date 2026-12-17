@@ -18,7 +18,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.2"
+__version__ = "1.1.0+build.4"
 
 
 # ==========================================================================
@@ -265,13 +265,13 @@ def test_run_intake_handles_missing_download_dir_and_empty_downloads(
 
 
 @pytest.mark.regression
-def test_run_intake_skips_or_cleans_unparseable_and_non_protected_overwrite(
+def test_run_intake_clean_prompts_once_and_skips_import(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     write_registry: Callable[..., Path],
 ) -> None:
-    """Verify unparseable skip/clean prompts and non-protected overwrite prompts."""
+    """Verify #116: standalone -c prompts once, shuts down importing, and lists files only with -v."""
     shared_downloads = tmp_path / "shared_downloads"
     shared_downloads.mkdir(parents=True)
     target_project = tmp_path / "target_proj"
@@ -287,38 +287,35 @@ def test_run_intake_skips_or_cleans_unparseable_and_non_protected_overwrite(
 
     bad_file = shared_downloads / "no_header.py"
     bad_file.write_text("print('missing routing header')\n", encoding="utf-8")
+    valid_file = shared_downloads / "note.md"
+    valid_file.write_text("<!-- Path: docs/note.md -->\nnew\n", encoding="utf-8")
 
-    existing_note = target_project / "docs" / "note.md"
-    existing_note.parent.mkdir(parents=True)
-    existing_note.write_text("old", encoding="utf-8")
-
-    staged_note = shared_downloads / "note.md"
-    staged_note.write_text("<!-- Path: docs/note.md -->\nnew\n", encoding="utf-8")
-
+    # Declining single prompt leaves all files untouched and prints cancel notice
     monkeypatch.setattr(intake_mod, "prompt_yes_no", lambda _msg: False)
     assert run_intake(config_path=registry, clean=True, force=False) == 0
-    assert staged_note.is_file()
     assert bad_file.is_file()
-    assert "No files were relocated." in capsys.readouterr().out
+    assert valid_file.is_file()
+    assert not (target_project / "docs" / "note.md").exists()
+    assert "Clean cancelled." in capsys.readouterr().out
 
+    # Accepting single prompt deletes all files without importing valid_file
     monkeypatch.setattr(intake_mod, "prompt_yes_no", lambda _msg: True)
-    assert run_intake(config_path=registry, clean=True, force=False) == 0
+    assert run_intake(config_path=registry, clean=True, force=False, verbose=False) == 0
     assert not bad_file.exists()
-    assert not staged_note.exists()
-    assert existing_note.read_text(encoding="utf-8") == "<!-- Path: docs/note.md -->\nnew\n"
+    assert not valid_file.exists()
+    assert not (target_project / "docs" / "note.md").exists()
     out = capsys.readouterr().out
-    assert "Purged: no_header.py" in out
-    assert "Purged 1 unparseable file(s):" in out
-    assert "-> docs/note.md" in out
+    assert "Cleaned 2 file(s)" in out
+    assert "  x " not in out
 
 
 @pytest.mark.regression
-def test_run_intake_clean_only_reports_purged_summary_without_no_files_message(
+def test_run_intake_clean_force_verbose_lists_deleted_files(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     write_registry: Callable[..., Path],
 ) -> None:
-    """Verify #51: clean-only purge reports purged count instead of 'No files were relocated.'."""
+    """Verify #116: -c -f -v deletes all visible files without prompting and prints x lines."""
     shared_downloads = tmp_path / "shared_downloads"
     shared_downloads.mkdir(parents=True)
     target_project = tmp_path / "target_proj"
@@ -335,11 +332,54 @@ def test_run_intake_clean_only_reports_purged_summary_without_no_files_message(
     junk = shared_downloads / "junk.txt"
     junk.write_text("no header here\n", encoding="utf-8")
 
-    assert run_intake(config_path=registry, clean=True, force=True) == 0
+    assert run_intake(config_path=registry, clean=True, force=True, verbose=True) == 0
     assert not junk.exists()
     out = capsys.readouterr().out
-    assert "Purged 1 unparseable file(s):" in out
-    assert "No files were relocated." not in out
+    assert "Cleaned 1 file(s)" in out
+    assert "  x junk.txt" in out
+
+
+@pytest.mark.regression
+def test_run_intake_non_protected_overwrite_prompt_declined_and_accepted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify non-protected overwrite prompt skips on No and overwrites on Yes."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "target_proj"
+    target_project.mkdir(parents=True)
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="target_proj",
+        target_project_root=target_project,
+        logs_dir=tmp_path / "out_logs",
+        default_project="target_proj",
+    )
+
+    existing_note = target_project / "docs" / "note.md"
+    existing_note.parent.mkdir(parents=True)
+    existing_note.write_text("old", encoding="utf-8")
+    staged_note = shared_downloads / "note.md"
+    staged_note.write_text("<!-- Path: docs/note.md -->\nnew\n", encoding="utf-8")
+
+    # Non-interactive quiet skip covers the quiet=True branch in _relocate_candidate
+    assert run_intake(config_path=registry, force=False, no_prompts=True, quiet=True) == 0
+    assert staged_note.is_file()
+    assert capsys.readouterr().out == ""
+
+    monkeypatch.setattr(intake_mod, "prompt_yes_no", lambda _msg: False)
+    assert run_intake(config_path=registry, force=False) == 0
+    assert staged_note.is_file()
+    assert "No files were relocated." in capsys.readouterr().out
+
+    monkeypatch.setattr(intake_mod, "prompt_yes_no", lambda _msg: True)
+    assert run_intake(config_path=registry, force=False) == 0
+    assert not staged_note.exists()
+    assert existing_note.read_text(encoding="utf-8") == "<!-- Path: docs/note.md -->\nnew\n"
 
 
 @pytest.mark.regression
