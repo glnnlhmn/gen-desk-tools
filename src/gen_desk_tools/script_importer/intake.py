@@ -513,7 +513,7 @@ def _list_intake_candidates(
     *,
     logger: logging.Logger | None = None,
 ) -> list[Path]:
-"""Return sorted visible files in download_dir, ignoring partial downloads and subdirs."""
+    """Return sorted visible files in download_dir, ignoring partial downloads and subdirs."""
     candidates: list[Path] = []
     for item in sorted(download_dir.iterdir()):
         if item.name.startswith("."):
