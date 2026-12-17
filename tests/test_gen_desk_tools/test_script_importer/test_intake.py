@@ -18,7 +18,8 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
+
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -72,8 +73,128 @@ def test_run_intake_copies_verifies_and_deletes_staged_file(
 
 # ==========================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Empty downloads, missing download dir, skip/clean/overwrite, >10 MB hash.
+# Note: Empty downloads, missing download dir, skip/clean/overwrite, collisions, >10 MB hash.
 # ==========================================================================
+
+
+@pytest.mark.regression
+def test_run_intake_collision_imports_newest_and_skips_older_duplicate(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify newest st_mtime_ns wins when two staged files share a destination."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "projects" / "gen_desk"
+    target_project.mkdir(parents=True)
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="gen_desk",
+        target_project_root=target_project,
+        logs_dir=tmp_path / "out_logs",
+        default_project="gen_desk",
+    )
+
+    older = shared_downloads / "dup.py"
+    older.write_text('"""Path: src/dup.py"""\nVERSION = "old"\n', encoding="utf-8")
+    newer = shared_downloads / "dup (1).py"
+    newer.write_text('"""Path: src/dup.py"""\nVERSION = "new"\n', encoding="utf-8")
+
+    # Ensure deterministic mtime_ns ordering (newer strictly after older)
+    os.utime(older, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+    os.utime(newer, ns=(1_700_000_005_000_000_000, 1_700_000_005_000_000_000))
+
+    code = run_intake(project="gen_desk", config_path=registry)
+
+    dest = target_project / "src" / "dup.py"
+    assert code == 0
+    assert dest.read_text(encoding="utf-8") == '"""Path: src/dup.py"""\nVERSION = "new"\n'
+    assert not newer.exists()
+    assert older.is_file()
+    out = capsys.readouterr().out
+    assert "importing newest 'dup (1).py'" in out
+    assert "gd-import -c" in out
+
+
+@pytest.mark.regression
+def test_run_intake_collision_identical_timestamp_blocks_tied_files_and_returns_1(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify exact st_mtime_ns tie blocks tied files, leaves them intact, and returns 1."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "projects" / "gen_desk"
+    target_project.mkdir(parents=True)
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="gen_desk",
+        target_project_root=target_project,
+        logs_dir=tmp_path / "out_logs",
+        default_project="gen_desk",
+    )
+
+    first = shared_downloads / "tie_a.py"
+    first.write_text('"""Path: src/tie.py"""\nID = "a"\n', encoding="utf-8")
+    second = shared_downloads / "tie_b.py"
+    second.write_text('"""Path: src/tie.py"""\nID = "b"\n', encoding="utf-8")
+    non_colliding = shared_downloads / "ok.py"
+    non_colliding.write_text('"""Path: src/ok.py"""\nOK = True\n', encoding="utf-8")
+
+    # Force identical st_mtime_ns on the colliding pair
+    same_ns = 1_700_000_010_000_000_000
+    os.utime(first, ns=(same_ns, same_ns))
+    os.utime(second, ns=(same_ns, same_ns))
+
+    code = run_intake(project="gen_desk", config_path=registry)
+
+    assert code == 1
+    assert not (target_project / "src" / "tie.py").exists()
+    assert first.is_file()
+    assert second.is_file()
+    assert (target_project / "src" / "ok.py").is_file()
+    assert not non_colliding.exists()
+    assert "[ERROR] Intra-batch collision for 'tie.py'" in capsys.readouterr().out
+
+
+@pytest.mark.regression
+def test_resolve_batch_collisions_quiet_suppresses_warning_and_error_output(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify quiet=True suppresses stdout for both newest-wins and tied collisions."""
+    logger = logging.getLogger("gd-import-test-quiet")
+    dest = tmp_path / "src" / "target.py"
+
+    old_f = tmp_path / "old.py"
+    new_f = tmp_path / "new.py"
+    old_f.write_text("old", encoding="utf-8")
+    new_f.write_text("new", encoding="utf-8")
+    os.utime(old_f, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+    os.utime(new_f, ns=(1_700_000_002_000_000_000, 1_700_000_002_000_000_000))
+
+    selected, collided = intake_mod._resolve_batch_collisions(
+        [(old_f, dest, False), (new_f, dest, False)],
+        quiet=True,
+        logger=logger,
+    )
+    assert collided is False
+    assert [e[0] for e in selected] == [new_f]
+    assert capsys.readouterr().out == ""
+
+    os.utime(new_f, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+    selected_tie, collided_tie = intake_mod._resolve_batch_collisions(
+        [(old_f, dest, False), (new_f, dest, False)],
+        quiet=True,
+        logger=logger,
+    )
+    assert collided_tie is True
+    assert selected_tie == []
+    assert capsys.readouterr().out == ""
 
 
 @pytest.mark.regression
