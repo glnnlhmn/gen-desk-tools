@@ -18,7 +18,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.1.0+build.4"
+__version__ = "1.1.0+build.5"
 
 
 # ==========================================================================
@@ -393,6 +393,62 @@ def test_sha256_file_matches_full_digest_above_ten_megabytes(tmp_path: Path) -> 
     large_file.write_bytes(payload)
 
     assert intake_mod._sha256_file(large_file) == hashlib.sha256(payload).hexdigest()
+
+
+@pytest.mark.regression
+def test_list_intake_candidates_ignores_partial_downloads_case_insensitive(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Verify #119: .crdownload, .part, and .tmp files are ignored case-insensitively."""
+    dl_dir = tmp_path / "downloads"
+    dl_dir.mkdir()
+    keep = dl_dir / "ready.py"
+    keep.write_text('"""Path: src/ready.py"""\n', encoding="utf-8")
+    (dl_dir / ".hidden.py").write_text("hidden", encoding="utf-8")
+    (dl_dir / "active.CRDOWNLOAD").write_text("partial", encoding="utf-8")
+    (dl_dir / "archive.part").write_text("partial", encoding="utf-8")
+    (dl_dir / "download.Tmp").write_text("partial", encoding="utf-8")
+
+    logger = logging.getLogger("gd-import-test-partial")
+    with caplog.at_level(logging.INFO, logger="gd-import-test-partial"):
+        found = intake_mod._list_intake_candidates(dl_dir, logger=logger)
+
+    assert found == [keep]
+    assert "Ignoring active partial download: active.CRDOWNLOAD" in caplog.text
+    assert "Ignoring active partial download: archive.part" in caplog.text
+    assert "Ignoring active partial download: download.Tmp" in caplog.text
+    # Calling without logger also ignores partial downloads cleanly
+    assert intake_mod._list_intake_candidates(dl_dir) == [keep]
+
+
+@pytest.mark.regression
+def test_run_intake_clean_force_preserves_partial_downloads(
+    tmp_path: Path,
+    write_registry: Callable[..., Path],
+) -> None:
+    """Verify #119: standalone -c -f never deletes active browser partial-download files."""
+    shared_downloads = tmp_path / "shared_downloads"
+    shared_downloads.mkdir(parents=True)
+    target_project = tmp_path / "target_proj"
+    target_project.mkdir(parents=True)
+    registry = write_registry(
+        tmp_path / "gen_desk_tools.toml",
+        download_dir=shared_downloads,
+        target_project_name="target_proj",
+        target_project_root=target_project,
+        logs_dir=tmp_path / "out_logs",
+        default_project="target_proj",
+    )
+
+    partial = shared_downloads / "report.crdownload"
+    partial.write_text("in progress", encoding="utf-8")
+    finished = shared_downloads / "stale.txt"
+    finished.write_text("stale", encoding="utf-8")
+
+    assert run_intake(config_path=registry, clean=True, force=True) == 0
+    assert partial.is_file()
+    assert not finished.exists()
 
 
 # ==========================================================================
