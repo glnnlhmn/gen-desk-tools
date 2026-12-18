@@ -77,7 +77,7 @@ def run(args: argparse.Namespace) -> int:
         quiet=args.quiet,
     )
     reports_dir = resolve_operational_dir(root, cfg, "reports_dir", "reports")
-    mode = str(args.scope) if args.scope else str(cfg.get("default_mode", "gd_tools"))
+    mode = str(args.scope) if args.scope else str(cfg.get("default_mode", "src"))
 
     try:
         report_path, line_count = generate_radon_report(

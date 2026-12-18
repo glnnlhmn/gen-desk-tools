@@ -26,12 +26,13 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "BatchDefinition",
@@ -47,14 +48,12 @@ logger = logging.getLogger(__name__)
 
 # Default project-relative path to the gd-metrics manifest.
 DEFAULT_CONFIG_REL_PATH = Path("config/metrics.toml")
-VALID_SCOPES = frozenset({"gda", "system", "cli", "gen_desk", "gd_tools", "all"})
-DEFAULT_COVERAGE_GATES: dict[str, float] = {
-    "gda": 95.0,
-    "cli": 95.0,
-    "system": 100.0,
-    "gen_desk": 85.0,
-    "gd_tools": 100.0,
-}
+VALID_SCOPES = frozenset({"src", "all"})
+DEFAULT_COVERAGE_GATES: Mapping[str, float] = MappingProxyType(
+    {
+        "src": 95.0,
+    }
+)
 
 # Allowed keys under [telemetry] and recognized GDA_METRICS_* environment variables.
 _VALID_TELEMETRY_KEYS = frozenset(

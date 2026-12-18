@@ -60,7 +60,7 @@ class MenuSession:
         project: Active kebab-case project key from gen_desk_tools.toml, or None.
         explicit_root: Whether the session was launched with an explicit --root override.
         config_path: Optional explicit TOML configuration file override.
-        mode: Active target subsystem scope/mode (e.g., 'gd_tools', 'gda', 'all').
+        mode: Active target subsystem scope/mode (e.g., 'src', 'all').
         include_tests: Whether report tools include matching test directories.
         reports_dir: Relative or absolute destination directory for reports.
         verbose: Whether verbose console output is enabled.
@@ -73,7 +73,7 @@ class MenuSession:
     project: str | None = None
     explicit_root: bool = False
     config_path: Path | None = None
-    mode: str = "gd_tools"
+    mode: str = "src"
     include_tests: bool = False
     reports_dir: Path = Path("reports")
     verbose: bool = False
@@ -141,7 +141,7 @@ def _init_session(
         else str(cfg.get("project") or DEFAULT_PROJECT_NAME)
     )
     reports_dir = Path(str(cfg.get("workspace", {}).get("reports_dir", "reports")))
-    mode = str(args.scope) if args.scope else str(cfg.get("default_mode", "gd_tools"))
+    mode = str(args.scope) if args.scope else str(cfg.get("default_mode", "src"))
     session = MenuSession(
         root=root,
         project=active_project,

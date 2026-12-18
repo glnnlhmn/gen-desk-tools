@@ -3,21 +3,21 @@
 Workspace root discovery, POSIX path normalization, file discovery, and path routing.
 
 Operational Role:
- Provides cross-platform path resolution primitives, canonical subsystem
- target mappings, and standardized timestamped report filename formatting
- shared across all GenDesk Tools subpackages so Windows and POSIX
- environments evaluate workspace boundaries, relative paths, out-of-root
- operational directories, exclusion-aware file discovery, and report output
- paths identically.
+    Provides cross-platform path resolution primitives, canonical subsystem
+    target mappings, and standardized timestamped report filename formatting
+    shared across all GenDesk Tools subpackages so Windows and POSIX
+    environments evaluate workspace boundaries, relative paths, out-of-root
+    operational directories, exclusion-aware file discovery, and report output
+    paths identically.
 
 Functions:
- resolve_workspace_root: Locate the canonical workspace root directory.
- resolve_operational_dir: Resolve a configured operational directory (in-root or absolute).
- to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
- ensure_within_root: Resolve a path and verify it does not escape the workspace root.
- iter_workspace_files: Return sorted files under a path excluding cache/VCS dirs.
- build_report_filename: Format <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>.
- resolve_report_path: Resolve a report output path under the configured reports_dir.
+    resolve_workspace_root: Locate the canonical workspace root directory.
+    resolve_operational_dir: Resolve a configured operational directory (in-root or absolute).
+    to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
+    ensure_within_root: Resolve a path and verify it does not escape the workspace root.
+    iter_workspace_files: Return sorted files under a path excluding cache/VCS dirs.
+    build_report_filename: Format <program>[_<scope>][_<batch>]_YYYYMMDD_HHMMSS.<ext>.
+    resolve_report_path: Resolve a report output path under the configured reports_dir.
 """
 
 from __future__ import annotations
@@ -25,9 +25,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
-__version__ = "1.1.0+build.2"
+__version__ = "1.1.0+build.3"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
@@ -43,15 +44,12 @@ __all__ = [
 
 ROOT_MARKERS: tuple[str, ...] = ("pyproject.toml", ".git")
 
-# Canonical mode -> (source relative path, matching tests relative path)
-MODE_TARGETS: dict[str, tuple[str, str]] = {
-    "gda": ("src/gda", "tests/test_gda"),
-    "gen_desk": ("src/gen_desk", "tests/test_gen_desk"),
-    "gd_tools": ("src/gen_desk_tools", "tests/test_gen_desk_tools"),
-    "system": ("src/system", "tests/test_system"),
-    "cli": ("src/cli", "tests/test_cli"),
-    "src": ("src", "tests"),
-}
+# Canonical immutable mode -> (source relative path, matching tests relative path)
+MODE_TARGETS: Mapping[str, tuple[str, str]] = MappingProxyType(
+    {
+        "src": ("src", "tests"),
+    }
+)
 
 MANDATORY_EXCLUSIONS: frozenset[str] = frozenset(
     {

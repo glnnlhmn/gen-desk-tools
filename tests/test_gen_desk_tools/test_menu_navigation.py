@@ -14,7 +14,7 @@ import pytest
 
 from gen_desk_tools.menu import build_parser, run_menu
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 
 # ==========================================================================
@@ -112,7 +112,7 @@ def test_menu_intake_docs_dispatches_gd_import_and_gd_readme_with_scope(
     assert mock_gdrm.call_count == 2
     gdrm_argv = mock_gdrm.call_args_list[0].args[0]
     assert "--scope" in gdrm_argv
-    assert "gdt" in gdrm_argv
+    assert "src" in gdrm_argv
     assert "[ERROR] Invalid selection: '9'" in capsys.readouterr().out
 
 
@@ -174,7 +174,7 @@ def test_menu_configure_updates_all_session_options_and_rejects_invalid_inputs(
 ) -> None:
     """Verify all Configuration submenu options update session state and reject bad inputs."""
     # Main -> 9 (bad) -> 4 (Config):
-    # 1 (bad mode), 1 (gda), 1 (blank), 2 (tests), 3 (gtemp), 3 (blank),
+    # 1 (bad mode), 1 (all), 1 (blank), 2 (tests), 3 (gtemp), 3 (blank),
     # 4 (verbose), 5 (debug), 6 (force), 9 (bad), 0 -> 5 (Show) -> 0
     inputs = iter(
         [
@@ -183,7 +183,7 @@ def test_menu_configure_updates_all_session_options_and_rejects_invalid_inputs(
             "1",
             "invalid_mode",
             "1",
-            "gda",
+            "all",
             "1",
             "",
             "2",
@@ -207,7 +207,7 @@ def test_menu_configure_updates_all_session_options_and_rejects_invalid_inputs(
     out = capsys.readouterr().out
     assert "[ERROR] Invalid selection: '9'" in out
     assert "[ERROR] Invalid mode: 'invalid_mode'." in out
-    assert "Mode: gda" in out
+    assert "Mode: all" in out
     assert "Tests: ON" in out
     assert "Reports: gtemp" in out
     assert "Verbose: ON" in out
@@ -232,11 +232,11 @@ default_project = "gen-desk"
 
 [projects.gen-desk]
 root = "{proj_a.as_posix()}"
-default_mode = "gda"
+default_mode = "src"
 
 [projects.gen-desk-tools]
 root = "{proj_b.as_posix()}"
-default_mode = "gd_tools"
+default_mode = "src"
 """.strip()
         + "\n",
         encoding="utf-8",
@@ -247,11 +247,11 @@ default_mode = "gd_tools"
     monkeypatch.setattr("builtins.input", lambda _: next(inputs))
 
     args = build_parser().parse_args(
-        ["--project", "gen-desk", "--config", str(registry), "--scope", "gda"]
+        ["--project", "gen-desk", "--config", str(registry), "--scope", "src"]
     )
     assert run_menu(args) == 0
     out = capsys.readouterr().out
-    assert "Project: gen-desk | Mode: gda" in out
+    assert "Project: gen-desk | Mode: src" in out
     assert "[ERROR] Failed to switch project to 'unknown-proj'" in out
     assert "Switched project to 'gen-desk-tools'" in out
     assert "Active Project: gen-desk-tools" in out

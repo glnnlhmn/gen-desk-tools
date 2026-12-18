@@ -31,7 +31,7 @@ from gen_desk_tools.readme_gen import cli as readme_cli
 from gen_desk_tools.script_importer import cli as gsi_cli
 from gen_desk_tools.structure import cli as structure_cli
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = [
     "_dispatch_cli",
@@ -230,9 +230,8 @@ def _run_gdrm_action(
     *,
     force_override: bool,
 ) -> None:
-    """Dispatch gd-readme using --scope with automatic 'gd_tools' -> 'gdt' alias mapping."""
-    target_alias = "gdt" if session.mode == "gd_tools" else session.mode
-    argv = [*session.common_argv(), "--scope", target_alias]
+    """Dispatch gd-readme using --scope with session.mode directly."""
+    argv = [*session.common_argv(), "--scope", session.mode]
     if force_override or session.force:
         argv.append("-f")
     _dispatch_cli("gd-readme", readme_cli.main, argv, logger)

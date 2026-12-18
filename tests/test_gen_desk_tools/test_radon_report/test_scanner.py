@@ -38,7 +38,7 @@ def test_generate_radon_report_writes_combined_sections_to_reports_dir(tmp_path:
     )
 
     report_path, line_count = generate_radon_report(
-        mode="gd_tools",
+        mode="src",
         workspace_root=tmp_path,
         reports_dir="reports",
         output_filename="radon_out.txt",
@@ -111,7 +111,7 @@ def test_build_combined_radon_report_empty_targets_returns_blank_sections(tmp_pa
 @pytest.mark.integration
 def test_generate_radon_report_all_and_include_tests_modes(tmp_path: Path) -> None:
     """Verify 'all' mode and include_tests=True write timestamped gd-radon reports."""
-    src_gda = tmp_path / "src" / "gda"
+    src_gda = tmp_path / "src" / "src"
     test_gda = tmp_path / "tests" / "test_gda"
     src_gda.mkdir(parents=True)
     test_gda.mkdir(parents=True)
@@ -119,7 +119,7 @@ def test_generate_radon_report_all_and_include_tests_modes(tmp_path: Path) -> No
     (test_gda / "test_core.py").write_text("def test_x(): pass\n", encoding="utf-8")
 
     tests_report, _ = generate_radon_report(
-        mode="gda",
+        mode="src",
         include_tests=True,
         workspace_root=tmp_path,
         reports_dir="gtemp",
@@ -130,7 +130,7 @@ def test_generate_radon_report_all_and_include_tests_modes(tmp_path: Path) -> No
         reports_dir="gtemp",
     )
 
-    assert re.match(r"^gd-radon_gda_\d{8}_\d{6}\.txt$", tests_report.name)
+    assert re.match(r"^gd-radon_src_\d{8}_\d{6}\.txt$", tests_report.name)
     assert "test_core.py" in tests_report.read_text(encoding="utf-8")
     assert re.match(r"^gd-radon_all_\d{8}_\d{6}\.txt$", all_report.name)
     assert "core.py" in all_report.read_text(encoding="utf-8")

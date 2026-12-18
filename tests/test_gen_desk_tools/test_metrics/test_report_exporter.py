@@ -74,12 +74,12 @@ def test_write_local_json_report_includes_single_scope_and_batch_in_filename(
     cfg = load_config(
         workspace_root=tmp_path,
         env={},
-        cli_scopes=("gda",),
+        cli_scopes=("src",),
         cli_batches=("GDA-Batch-1",),
     )
 
     out_path = write_local_json_report(cfg, {"Tab1": [["A"]]})
-    assert re.match(r"^gd-metrics_gda_GDA-Batch-1_\d{8}_\d{6}\.json$", out_path.name)
+    assert re.match(r"^gd-metrics_src_GDA-Batch-1_\d{8}_\d{6}\.json$", out_path.name)
 
 
 # ==========================================================================

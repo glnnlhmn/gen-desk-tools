@@ -59,35 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
         const="gda",
         help="Scan src/gda (default).",
     )
-    mode_group.add_argument(
-        "--gen-desk",
-        dest="scope",
-        action="store_const",
-        const="gen_desk",
-        help="Scan src/gen_desk.",
-    )
-    mode_group.add_argument(
-        "--gd-tools",
-        dest="scope",
-        action="store_const",
-        const="gd_tools",
-        help="Scan src/gen_desk_tools.",
-    )
-    mode_group.add_argument(
-        "-s",
-        "--system",
-        dest="scope",
-        action="store_const",
-        const="system",
-        help="Scan src/system.",
-    )
-    mode_group.add_argument(
-        "--cli",
-        dest="scope",
-        action="store_const",
-        const="cli",
-        help="Scan src/cli.",
-    )
+
     mode_group.add_argument(
         "--src",
         dest="scope",
@@ -131,7 +103,7 @@ def resolve_mode(args: argparse.Namespace, cfg: Mapping[str, Any] | None = None)
     """Return the selected scope/mode, defaulting to project default_mode or 'gda'."""
     if args.scope:
         return str(args.scope)
-    return str((cfg or {}).get("default_mode", "gda"))
+    return str((cfg or {}).get("default_mode", "src"))
 
 
 def run(args: argparse.Namespace) -> int:

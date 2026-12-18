@@ -113,10 +113,10 @@ def test_main_and_module_entrypoint_delegate_to_run_menu(
 def test_build_parser_accepts_scope_and_include_tests() -> None:
     """Verify build_parser accepts --scope and --include-tests alongside --project."""
     args = build_parser().parse_args(
-        ["--project", "gen-desk-tools", "--scope", "gda", "--include-tests"]
+        ["--project", "gen-desk-tools", "--scope", "src", "--include-tests"]
     )
     assert args.project == "gen-desk-tools"
-    assert args.scope == "gda"
+    assert args.scope == "src"
     assert args.include_tests is True
 
 
@@ -153,7 +153,7 @@ def test_menu_session_common_argv_uses_project_instead_of_root_when_set(tmp_path
     """Verify MenuSession.common_argv emits --project without --root when project is active."""
     session = MenuSession(root=tmp_path, project="gen-desk-tools")
     assert session.common_argv() == ["--project", "gen-desk-tools"]
-    assert session.status_banner().startswith("Project: gen-desk-tools | Mode: gd_tools")
+    assert session.status_banner().startswith("Project: gen-desk-tools | Mode: src")
 
 
 @pytest.mark.unit
