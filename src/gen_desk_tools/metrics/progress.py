@@ -4,8 +4,9 @@ Real-time stage and file progress reporter for gd_metrics.
 
 Operational Role:
     Streams concise stage banners, intra-stage percentage updates, debug
-    diagnostics, and error notices to stderr (or an injected TextIO stream),
-    with optional UTC-timestamped UTF-8 file logging and -q/--quiet suppression.
+    diagnostics, warnings, and error notices to stderr (or an injected TextIO
+    stream), with optional UTC-timestamped UTF-8 file logging and -q/--quiet
+    suppression.
 
 Classes:
     ProgressReporter: Stateful multi-stage progress and diagnostic sink.
@@ -18,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TextIO
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = ["ProgressReporter"]
 
@@ -31,7 +32,7 @@ class ProgressReporter:
         stream: Target output stream; defaults to sys.stderr when None.
         verbose: Emit non-counted intra-stage status messages when True.
         debug: Emit [DEBUG] lines and implicitly enable verbose updates when True.
-        quiet: Suppress non-error console output while preserving error and file logs.
+        quiet: Suppress non-error console output while preserving warning, error, and file logs.
         log_file: Optional UTF-8 append log path; parent directories are created automatically.
 
     Raises:
@@ -112,6 +113,10 @@ class ProgressReporter:
         """Announce completion of the current stage with an optional summary."""
         suffix = f" ({summary})" if summary else ""
         self._emit(f"[{self._current_stage}/{self._total_stages}] Done{suffix}")
+
+    def warning(self, message: str) -> None:
+        """Emit a warning status line even when quiet mode is active."""
+        self._emit(f"[WARNING] {message}", is_error=True)
 
     def error(self, message: str) -> None:
         """Emit an error status line."""

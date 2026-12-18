@@ -4,11 +4,11 @@ Command-line interface and 7-stage pipeline orchestrator for gd-metrics.
 
 Operational Role:
     Defines the gd-metrics CLI parser (incorporating shared flags from
-    gen_desk_tools.core.cli.add_common_args), validates Google Sheets export
-    prerequisites before running expensive collectors (GAP-05), logs
-    workspace/basetemp isolation boundaries (RARE-03), emits 4-tier diagnostic
-    logging, coordinates the seven telemetry stages, and ensures
-    ProgressReporter log handles close cleanly on exit.
+    gen_desk_tools.core.cli.add_common_args), warns and falls back to
+    --no-sheets mode when Google Sheets sync is enabled without a target
+    sheet_url or sheet_id, logs workspace/basetemp isolation boundaries
+    (RARE-03), emits 4-tier diagnostic logging, coordinates the seven
+    telemetry stages, and ensures ProgressReporter log handles close cleanly.
 
 Functions:
     build_parser: Construct the standard gd-metrics ArgumentParser.
@@ -42,7 +42,7 @@ from gen_desk_tools.metrics.exporters.report_exporter import write_local_json_re
 from gen_desk_tools.metrics.exporters.sheets_exporter import sync_to_google_sheets
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 __all__ = ["build_parser", "main", "run_pipeline"]
 
@@ -86,11 +86,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _validate_preflight(config: MetricsConfig) -> str | None:
-    """Validate export preconditions before running expensive analysis stages (GAP-05)."""
+    """Return a warning message when Sheets sync is enabled without a target."""
     if config.sync_sheets and not config.sheet_url and not config.sheet_id:
         return (
             "Google Sheets sync is enabled without sheet_url or sheet_id; "
-            "set a target or pass --no-sheets before running collectors."
+            "falling back to --no-sheets mode (local report only)."
         )
     return None
 
@@ -123,11 +123,13 @@ def run_pipeline(
         config.local_report_dir,
     )
 
-    preflight_error = _validate_preflight(config)
-    if preflight_error is not None:
-        logger.error("%s", preflight_error)
-        progress.error(preflight_error)
-        return 1
+    # --- Preflight Check: Warn & Fall Back to --no-sheets If Target Missing ---
+    sync_sheets = config.sync_sheets
+    preflight_warning = _validate_preflight(config)
+    if preflight_warning is not None:
+        logger.warning("%s", preflight_warning)
+        progress.warning(preflight_warning)
+        sync_sheets = False
 
     # --- Stage 1: Batch Resolution ---
     progress.start_stage("Resolving batches")
@@ -195,7 +197,7 @@ def run_pipeline(
         report_path = write_local_json_report(config, payloads)
         logger.debug("Wrote local JSON snapshot: %s", report_path)
         progress.update(f"Wrote local report: {report_path}")
-    if config.sync_sheets:
+    if sync_sheets:
         try:
             sheet_target = sync_to_google_sheets(
                 config,

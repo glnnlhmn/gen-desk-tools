@@ -19,7 +19,7 @@ from gen_desk_tools.metrics.cli import build_parser, main, run_pipeline
 from gen_desk_tools.metrics.config import load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 _CLI_LOGGER = "gen_desk_tools.metrics.cli"
 
@@ -276,31 +276,36 @@ config = "custom_cfg/m_b.toml"
 
 # ==========================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: GAP-05 pre-flight validation and clean exit code 1 on Sheets errors.
+# Note: Missing-target warning/--no-sheets fallback and clean exit code 1 on Sheets errors.
 # ==========================================================================
 
 
 @pytest.mark.regression
-def test_cli_main_fails_fast_before_collectors_when_sheets_enabled_without_target(
+def test_cli_main_warns_and_falls_back_to_no_sheets_when_target_missing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify GAP-05: missing sheet_url/sheet_id halts before Radon/collectors run."""
-    called_stages: list[str] = []
+    """Verify missing sheet_url/sheet_id logs a warning and falls back to --no-sheets mode."""
 
-    def _boom_radon(*_args: Any, **_kwargs: Any) -> Any:
-        called_stages.append("radon")
-        raise AssertionError("Radon collector should not run when GAP-05 pre-flight fails")
+    def _boom_sync(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("sync_to_google_sheets must not run when no sheet target is set")
 
-    monkeypatch.setattr(cli_mod, "collect_radon_metrics", _boom_radon)
+    monkeypatch.setattr(cli_mod, "sync_to_google_sheets", _boom_sync)
 
-    with caplog.at_level(logging.ERROR, logger=_CLI_LOGGER):
+    with caplog.at_level(logging.WARNING, logger=_CLI_LOGGER):
         exit_code = main(["--root", str(tmp_path), "--no-pytest", "--no-mypy", "--no-ruff"])
 
-    assert exit_code != 0
-    assert called_stages == []
-    assert any(r.levelname == "ERROR" for r in caplog.records)
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "[WARNING]" in captured.err
+    assert "falling back to --no-sheets" in captured.err
+    assert any(
+        r.levelname == "WARNING" and "falling back to --no-sheets" in r.getMessage()
+        for r in caplog.records
+    )
+    assert len(list((tmp_path / "reports").glob("gd-metrics_*.json"))) == 1
 
 
 @pytest.mark.regression

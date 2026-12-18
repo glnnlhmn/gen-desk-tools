@@ -162,9 +162,8 @@ manifest = "config/readme_gen.toml"
 
 [projects.crisp-ci.metrics]
 config = "config/metrics.toml"
-sheet_id = ""
-sheet_url = ""
-default_scopes = ["crisp_ci"]
+sheet_id = "1__YpK6ZQ2Vz-wtHUpirl9uTiYAVgyXD1wRpz4T3Lb2c"
+sheet_url = "https://docs.google.com/spreadsheets/d/1__YpK6ZQ2Vz-wtHUpirl9uTiYAVgyXD1wRpz4T3Lb2c/edit"
 pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_crisp"
 
 # ------------------------------------------------------------------------------
