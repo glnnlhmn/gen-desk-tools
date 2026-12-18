@@ -120,7 +120,7 @@ def build_git_tree(
 
 
 def generate_structure_report(
-    mode: str = "gda",
+    mode: str = "src",
     *,
     include_tests: bool = False,
     workspace_root: Path | str = ".",

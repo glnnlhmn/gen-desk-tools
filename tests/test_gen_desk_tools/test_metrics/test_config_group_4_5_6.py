@@ -190,13 +190,13 @@ def test_load_config_defaults_to_cwd_and_os_environ_when_omitted(
 ) -> None:
     """Verify load_config resolves Path.cwd() and os.environ when args are None."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("GDA_METRICS_SCOPE", "system")
+    monkeypatch.setenv("GDA_METRICS_SCOPE", "src")
     monkeypatch.setenv("GDA_METRICS_SYNC_SHEETS", "false")
 
     cfg = load_config()
 
     assert cfg.workspace_root == tmp_path.resolve()
-    assert cfg.scopes == ("system",)
+    assert cfg.scopes == ("src",)
     assert cfg.sync_sheets is False
 
 

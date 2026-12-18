@@ -121,7 +121,7 @@ def build_combined_radon_report(
 
 
 def generate_radon_report(
-    mode: str = "gd_tools",
+    mode: str = "src",
     *,
     include_tests: bool = False,
     workspace_root: Path | str = ".",

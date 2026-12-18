@@ -31,18 +31,18 @@ def test_build_parser_and_resolve_mode_handle_defaults_and_flags() -> None:
     parser = cli.build_parser()
 
     default_args = parser.parse_args([])
-    assert cli.resolve_mode(default_args) == "gda"
+    assert cli.resolve_mode(default_args) == "src"
     assert default_args.level == 7
     assert default_args.include_tests is False
 
-    custom_args = parser.parse_args(["--gen-desk", "--include-tests", "-l", "4"])
-    assert cli.resolve_mode(custom_args) == "gen_desk"
+    custom_args = parser.parse_args(["--scope", "src", "--include-tests", "-l", "4"])
+    assert cli.resolve_mode(custom_args) == "src"
     assert custom_args.include_tests is True
     assert custom_args.level == 4
 
-    scoped_args = parser.parse_args(["--project", "gen-desk-tools", "--scope", "gd_tools"])
+    scoped_args = parser.parse_args(["--project", "gen-desk-tools", "--scope", "src"])
     assert scoped_args.project == "gen-desk-tools"
-    assert cli.resolve_mode(scoped_args) == "gd_tools"
+    assert cli.resolve_mode(scoped_args) == "src"
 
 
 @pytest.mark.integration
@@ -55,15 +55,15 @@ def test_run_generates_report_and_returns_zero(
     parser = cli.build_parser()
 
     code = cli.run(
-        parser.parse_args(["--root", str(gdt_workspace), "--gd-tools", "--include-tests"])
+        parser.parse_args(["--root", str(gdt_workspace), "--scope", "src", "--include-tests"])
     )
 
     out = capsys.readouterr().out
     assert code == 0
     assert "Report file created:" in out
-    reports = list((gdt_workspace / "reports").glob("gd-struct_gd_tools_*.txt"))
+    reports = list((gdt_workspace / "reports").glob("gd-struct_src_*.txt"))
     assert len(reports) == 1
-    assert re.match(r"^gd-struct_gd_tools_\d{8}_\d{6}\.txt$", reports[0].name)
+    assert re.match(r"^gd-struct_src_\d{8}_\d{6}\.txt$", reports[0].name)
 
 
 @pytest.mark.integration
@@ -92,11 +92,11 @@ default_mode = "gd_tools"
 
     parser = cli.build_parser()
     args = parser.parse_args(
-        ["--project", "gen-desk-tools", "--config", str(registry), "--scope", "gd_tools", "-q"]
+        ["--project", "gen-desk-tools", "--config", str(registry), "--scope", "src", "-q"]
     )
     assert cli.run(args) == 0
     assert capsys.readouterr().out == ""
-    assert len(list((proj_root / "reports").glob("gd-struct_gd_tools_*.txt"))) == 1
+    assert len(list((proj_root / "reports").glob("gd-struct_src_*.txt"))) == 1
 
 
 # ==========================================================================

@@ -40,9 +40,9 @@ def test_main_executes_default_mode_and_exits_zero(
     assert exc_info.value.code == 0
     captured = capsys.readouterr()
     assert "Radon report written to" in captured.out
-    reports = list((tmp_path / "reports").glob("gd-radon_gd_tools_*.txt"))
+    reports = list((tmp_path / "reports").glob("gd-radon_src_*.txt"))
     assert len(reports) == 1
-    assert re.match(r"^gd-radon_gd_tools_\d{8}_\d{6}\.txt$", reports[0].name)
+    assert re.match(r"^gd-radon_src_\d{8}_\d{6}\.txt$", reports[0].name)
 
 
 @pytest.mark.integration
@@ -66,11 +66,11 @@ def test_module_entrypoint_invokes_cli_main(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("argv", "expected_scope", "expected_tests", "expected_project", "expected_quiet"),
     [
-        (["--scope", "gda", "--include-tests"], "gda", True, None, False),
+        (["--scope", "src", "--include-tests"], "src", True, None, False),
         (["--scope", "all", "-q"], "all", False, None, True),
         (
-            ["--project", "gen-desk-tools", "--scope", "gd_tools", "--include-tests"],
-            "gd_tools",
+            ["--project", "gen-desk-tools", "--scope", "src", "--include-tests"],
+            "src",
             True,
             "gen-desk-tools",
             False,
@@ -126,13 +126,13 @@ default_mode = "gd_tools"
             "--config",
             str(registry),
             "--scope",
-            "gd_tools",
+            "src",
             "--quiet",
         ]
     )
     assert run(args) == 0
     assert capsys.readouterr().out == ""
-    assert len(list((proj_root / "reports").glob("gd-radon_gd_tools_*.txt"))) == 1
+    assert len(list((proj_root / "reports").glob("gd-radon_src_*.txt"))) == 1
 
 
 @pytest.mark.regression

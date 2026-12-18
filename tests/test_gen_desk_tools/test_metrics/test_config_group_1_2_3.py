@@ -55,7 +55,7 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(
     config_dir = metrics_workspace / "config"
     config_dir.mkdir(parents=True, exist_ok=True)
     (config_dir / "metrics.toml").write_text(
-        '[telemetry]\ndefault_scopes = ["gda", "system"]\n'
+        '[telemetry]\ndefault_scopes = ["gda", "src"]\n'
         "sync_sheets_by_default = false\n"
         'sheet_url = "https://example.com/metrics-sheet"\n'
         "[gates.coverage]\ngda = 98.0\nsystem = 100.0\n"
@@ -73,7 +73,7 @@ def test_load_config_merges_three_toml_levels_with_proper_precedence(
     assert cfg.sync_sheets is False
     assert cfg.sheet_id == "pkg_sheet_123"
     assert cfg.sheet_url == "https://example.com/metrics-sheet"
-    assert cfg.scopes == ("gda", "system")
+    assert cfg.scopes == ("gda", "src")
     assert cfg.coverage_gates["gda"] == 98.0
     assert cfg.coverage_gates["system"] == 100.0
     assert len(cfg.batches) == 1
@@ -117,13 +117,7 @@ def test_load_config_missing_files_uses_safe_defaults(tmp_path: Path) -> None:
     assert cfg.pytest_basetemp == tmp_path.resolve() / "gtemp" / "pytest_tmp"
     assert cfg.ruff_line_length == 100
     assert cfg.registered_markers == ()
-    assert cfg.coverage_gates == {
-        "gda": 95.0,
-        "cli": 95.0,
-        "system": 100.0,
-        "gen_desk": 85.0,
-        "gd_tools": 100.0,
-    }
+    assert cfg.coverage_gates == {"src": 95.0}
     assert cfg.batches == ()
 
 
@@ -150,7 +144,7 @@ def test_load_config_accepts_arbitrary_custom_toml_file(tmp_path: Path) -> None:
     """Verify any manually passed-in .toml file overrides lower config layers."""
     custom_toml = tmp_path / "audit_override.toml"
     custom_toml.write_text(
-        '[telemetry]\ndefault_scopes = ["system"]\nsync_sheets_by_default = false\n'
+        '[telemetry]\ndefault_scopes = ["src"]\nsync_sheets_by_default = false\n'
         'sheet_id = "custom_999"\n',
         encoding="utf-8",
     )
@@ -158,7 +152,7 @@ def test_load_config_accepts_arbitrary_custom_toml_file(tmp_path: Path) -> None:
     cfg = load_config(workspace_root=tmp_path, config_path=custom_toml, env={})
 
     assert cfg.config_path == custom_toml
-    assert cfg.scopes == ("system",)
+    assert cfg.scopes == ("src",)
     assert cfg.sync_sheets is False
     assert cfg.sheet_id == "custom_999"
 
@@ -170,7 +164,7 @@ def test_load_config_env_overrides_config_and_custom_path(tmp_path: Path) -> Non
     custom_cfg.write_text("[telemetry]\nsync_sheets_by_default = false\n", encoding="utf-8")
     env = {
         "GDA_METRICS_CONFIG": str(custom_cfg),
-        "GDA_METRICS_SCOPE": "system, cli",
+        "GDA_METRICS_SCOPE": "src, all",
         "GDA_METRICS_SYNC_SHEETS": "true",
         "GDA_METRICS_SHEET_ID": "env_id",
         "GDA_METRICS_SHEET_URL": "https://sheets.local/env",
@@ -180,7 +174,7 @@ def test_load_config_env_overrides_config_and_custom_path(tmp_path: Path) -> Non
     cfg = load_config(workspace_root=tmp_path, env=env)
 
     assert cfg.config_path == custom_cfg
-    assert cfg.scopes == ("system", "cli")
+    assert cfg.scopes == ("src", "all")
     assert cfg.sync_sheets is True
     assert cfg.sheet_id == "env_id"
     assert cfg.sheet_url == "https://sheets.local/env"
@@ -204,7 +198,7 @@ def test_load_config_cli_overrides_take_highest_precedence(tmp_path: Path) -> No
         encoding="utf-8",
     )
     env = {
-        "GDA_METRICS_SCOPE": "system",
+        "GDA_METRICS_SCOPE": "src",
         "GDA_METRICS_SYNC_SHEETS": "true",
         "GDA_METRICS_SHEET_URL": "https://sheets.local/env",
     }
@@ -311,7 +305,7 @@ def test_load_config_empty_env_values_fall_back_to_file_config(tmp_path: Path) -
     """Verify blank or whitespace-only env vars do not wipe out file settings."""
     custom_cfg = tmp_path / "metrics.toml"
     custom_cfg.write_text(
-        '[telemetry]\ndefault_scopes = ["system"]\nsync_sheets_by_default = false\n',
+        '[telemetry]\ndefault_scopes = ["src"]\nsync_sheets_by_default = false\n',
         encoding="utf-8",
     )
     cfg = load_config(
@@ -319,7 +313,7 @@ def test_load_config_empty_env_values_fall_back_to_file_config(tmp_path: Path) -
         config_path=custom_cfg,
         env={"GDA_METRICS_SCOPE": " ", "GDA_METRICS_SYNC_SHEETS": " "},
     )
-    assert cfg.scopes == ("system",)
+    assert cfg.scopes == ("src",)
     assert cfg.sync_sheets is False
 
 
@@ -369,7 +363,7 @@ def test_load_config_project_registry_overlay_and_batch_disables_sheets(
             'config = "config/metrics.toml"\n'
             'sheet_id = "sheet_abc"\n'
             'sheet_url = "https://example.com/sheet_abc"\n'
-            'default_scopes = ["gd_tools"]\n'
+            'default_scopes = ["src"]\n'
             f'pytest_basetemp = "{(tmp_path / "basetemp").as_posix()}"'
         ),
     )
@@ -379,7 +373,7 @@ def test_load_config_project_registry_overlay_and_batch_disables_sheets(
     assert cfg.workspace_root == proj_dir.resolve()
     assert cfg.config_path == proj_dir.resolve() / "config" / "metrics.toml"
     assert cfg.sheet_id == "sheet_abc"
-    assert cfg.scopes == ("gd_tools",)
+    assert cfg.scopes == ("src",)
     assert cfg.sync_sheets is True
 
     cfg_batch = load_config(project="demo", env={}, cli_batches=("b1",))

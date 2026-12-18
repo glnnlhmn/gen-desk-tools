@@ -32,30 +32,30 @@ def test_generate_structure_report_gda_and_tests_writes_expected_files(
     tmp_path: Path,
 ) -> None:
     """Verify generate_structure_report emits timestamped gda-only and gda+tests reports."""
-    (tmp_path / "src" / "gda").mkdir(parents=True)
-    (tmp_path / "src" / "gda" / "core.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "src" / "src").mkdir(parents=True)
+    (tmp_path / "src" / "src" / "core.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "tests" / "test_gda").mkdir(parents=True)
     (tmp_path / "tests" / "test_gda" / "test_core.py").write_text("pass\n", encoding="utf-8")
 
     rpt_src, cnt_src = generate_structure_report(
-        "gda",
+        "src",
         include_tests=False,
         workspace_root=tmp_path,
         reports_dir="reports",
     )
     rpt_both, cnt_both = generate_structure_report(
-        "gda",
+        "src",
         include_tests=True,
         workspace_root=tmp_path,
         reports_dir=tmp_path / "abs_reports",
     )
 
     assert rpt_src.parent == tmp_path / "reports"
-    assert re.match(r"^gd-struct_gda_\d{8}_\d{6}\.txt$", rpt_src.name)
-    assert cnt_src == 2
+    assert re.match(r"^gd-struct_src_\d{8}_\d{6}\.txt$", rpt_src.name)
+    assert cnt_src == 3
     assert rpt_both.parent == tmp_path / "abs_reports"
-    assert re.match(r"^gd-struct_gda_\d{8}_\d{6}\.txt$", rpt_both.name)
-    assert cnt_both == 4
+    assert re.match(r"^gd-struct_src_\d{8}_\d{6}\.txt$", rpt_both.name)
+    assert cnt_both == 6
     assert "./tests/test_gda/test_core.py" in rpt_both.read_text(encoding="utf-8")
 
 
@@ -123,7 +123,7 @@ def test_generate_structure_report_all_git_and_missing_target_modes(tmp_path: Pa
     assert cnt_git == 2
 
     # Missing target directory produces empty report without crashing
-    rpt_empty, cnt_empty = generate_structure_report("gen_desk", workspace_root=tmp_path)
+    rpt_empty, cnt_empty = generate_structure_report("src", workspace_root=tmp_path)
     assert cnt_empty == 0
     assert rpt_empty.read_text(encoding="utf-8") == ""
 
