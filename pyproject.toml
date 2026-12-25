@@ -1,3 +1,4 @@
+# Path: pyproject.toml
 # ==============================================================================
 # GenDesk Tools (GDT) - Project Configuration
 # ==============================================================================
@@ -125,8 +126,8 @@ pretty = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
-# Route temporary test directories to local C:/temp/pytest_gdt to avoid Google Drive file-locking
-addopts = "-ra -q --basetemp=C:/temp/pytest_gdt --strict-markers --import-mode=importlib"
+# Supply --basetemp via PYTEST_ADDOPTS (e.g., --basetemp=${GEN_DESK_LOCAL_ROOT}/gtemp/pytest_gdt)
+addopts = "-ra -q --strict-markers --import-mode=importlib"
 markers = [
     "smoke: fast end-to-end smoke checks",
     "unit: isolated unit tests",

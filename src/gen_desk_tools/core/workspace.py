@@ -11,6 +11,7 @@ Operational Role:
     paths identically.
 
 Functions:
+    expand_path: Expand environment variables and user home (~) in a path string.
     resolve_workspace_root: Locate the canonical workspace root directory.
     resolve_operational_dir: Resolve a configured operational directory (in-root or absolute).
     to_posix_rel: Convert a workspace path into a normalized POSIX relative string.
@@ -22,19 +23,21 @@ Functions:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-__version__ = "1.1.0+build.3"
+__version__ = "1.1.0+build.4"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
     "MODE_TARGETS",
     "build_report_filename",
     "ensure_within_root",
+    "expand_path",
     "iter_workspace_files",
     "resolve_operational_dir",
     "resolve_report_path",
@@ -65,6 +68,11 @@ MANDATORY_EXCLUSIONS: frozenset[str] = frozenset(
 )
 
 
+def expand_path(raw: str | Path) -> Path:
+    """Expand environment variables ($VAR / ${VAR} / %VAR%) and user home (~)."""
+    return Path(os.path.expandvars(str(raw))).expanduser()
+
+
 def resolve_workspace_root(
     cfg_root: str | Path | None = None,
     start_dir: Path | None = None,
@@ -81,7 +89,7 @@ def resolve_workspace_root(
 
     # --- Explicit Root Override ---
     if cfg_root is not None and str(cfg_root).strip() not in ("", "."):
-        candidate = Path(cfg_root)
+        candidate = expand_path(cfg_root)
         resolved = (
             candidate.resolve() if candidate.is_absolute() else (anchor / candidate).resolve()
         )
@@ -125,7 +133,7 @@ def resolve_operational_dir(
         raw_entry = workspace_section.get(key, default_rel)
         # Fall back to default_rel on None or blank/whitespace strings instead of creating "None".
         raw_text = str(raw_entry).strip() if raw_entry is not None else ""
-        candidate = Path(raw_text or default_rel)
+        candidate = expand_path(raw_text or default_rel)
 
     resolved = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
     if create_dir:

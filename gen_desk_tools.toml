@@ -19,20 +19,20 @@ max_age_days = 90
 
 # Single shared local intake inbox for gsi (files route to the matching project)
 [script_importer]
-download_dir = "C:/gen_desk_local/download"
+download_dir = "${GEN_DESK_LOCAL_ROOT}/download"
 
 # ------------------------------------------------------------------------------
 # 2. PROJECT: gen-desk (Genealogy Workspace)
 # ------------------------------------------------------------------------------
 [projects.gen-desk]
-root = "G:/My Drive/gen-desk"
+root = "${GEN_DESK_DEV_ROOT}/gen-desk"
 default_mode = "gen_desk"
 
 [projects.gen-desk.workspace]
-archive_dir = "C:/gen_desk_local/archive/gen-desk"
-logs_dir = "C:/gen_desk_local/logs/gen-desk"
-reports_dir = "C:/gen_desk_local/reports/gen-desk"
-gtemp_dir = "C:/gen_desk_local/gtemp"
+archive_dir = "${GEN_DESK_LOCAL_ROOT}/archive/gen-desk"
+logs_dir = "${GEN_DESK_LOCAL_ROOT}/logs/gen-desk"
+reports_dir = "${GEN_DESK_LOCAL_ROOT}/reports/gen-desk"
+gtemp_dir = "${GEN_DESK_LOCAL_ROOT}/gtemp"
 
 [projects.gen-desk.mode_targets]
 gen_desk = ["src/gen_desk", "tests/test_gen_desk"]
@@ -74,20 +74,20 @@ config = "config/metrics.toml"
 sheet_id = ""
 sheet_url = ""
 default_scopes = ["gen_desk", "system", "cli"]
-pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_tmp"
+pytest_basetemp = "${GEN_DESK_LOCAL_ROOT}/gtemp/pytest_tmp"
 
 # ------------------------------------------------------------------------------
 # 3. PROJECT: gen-desk-admin (Administrative & Database Operations)
 # ------------------------------------------------------------------------------
 [projects.gen-desk-admin]
-root = "G:/My Drive/gen-desk-admin"
+root = "${GEN_DESK_DEV_ROOT}/gen-desk-admin"
 default_mode = "gen_desk_admin"
 
 [projects.gen-desk-admin.workspace]
-archive_dir = "C:/gen_desk_local/archive/gen-desk-admin"
-logs_dir = "C:/gen_desk_local/logs/gen-desk-admin"
-reports_dir = "C:/gen_desk_local/reports/gen-desk-admin"
-gtemp_dir = "C:/gen_desk_local/gtemp"
+archive_dir = "${GEN_DESK_LOCAL_ROOT}/archive/gen-desk-admin"
+logs_dir = "${GEN_DESK_LOCAL_ROOT}/logs/gen-desk-admin"
+reports_dir = "${GEN_DESK_LOCAL_ROOT}/reports/gen-desk-admin"
+gtemp_dir = "${GEN_DESK_LOCAL_ROOT}/gtemp"
 
 [projects.gen-desk-admin.mode_targets]
 gen_desk_admin = ["src/gen_desk_admin", "tests/test_gen_desk_admin"]
@@ -124,20 +124,20 @@ config = "config/metrics.toml"
 sheet_id = ""
 sheet_url = ""
 default_scopes = ["gen_desk_admin"]
-pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_gda"
+pytest_basetemp = "${GEN_DESK_LOCAL_ROOT}/gtemp/pytest_gda"
 
 # ------------------------------------------------------------------------------
 # 4. PROJECT: crisp-ci (CRISP CI & Governance Engine)
 # ------------------------------------------------------------------------------
 [projects.crisp-ci]
-root = "G:/My Drive/crisp-ci"
+root = "${GEN_DESK_DEV_ROOT}/crisp-ci"
 default_mode = "crisp_ci"
 
 [projects.crisp-ci.workspace]
-archive_dir = "C:/gen_desk_local/archive/crisp-ci"
-logs_dir = "C:/gen_desk_local/logs/crisp-ci"
-reports_dir = "C:/gen_desk_local/reports/crisp-ci"
-gtemp_dir = "C:/gen_desk_local/gtemp"
+archive_dir = "${GEN_DESK_LOCAL_ROOT}/archive/crisp-ci"
+logs_dir = "${GEN_DESK_LOCAL_ROOT}/logs/crisp-ci"
+reports_dir = "${GEN_DESK_LOCAL_ROOT}/reports/crisp-ci"
+gtemp_dir = "${GEN_DESK_LOCAL_ROOT}/gtemp"
 
 [projects.crisp-ci.mode_targets]
 crisp_ci = ["src/crisp_ci", "tests/test_crisp_ci"]
@@ -164,20 +164,20 @@ manifest = "config/readme_gen.toml"
 config = "config/metrics.toml"
 sheet_id = "1__YpK6ZQ2Vz-wtHUpirl9uTiYAVgyXD1wRpz4T3Lb2c"
 sheet_url = "https://docs.google.com/spreadsheets/d/1__YpK6ZQ2Vz-wtHUpirl9uTiYAVgyXD1wRpz4T3Lb2c/edit"
-pytest_basetemp = "C:/gen_desk_local/gtemp/pytest_crisp"
+pytest_basetemp = "${GEN_DESK_LOCAL_ROOT}/gtemp/pytest_crisp"
 
 # ------------------------------------------------------------------------------
 # 5. PROJECT: gen-desk-tools (Standalone Workstation Tools)
 # ------------------------------------------------------------------------------
 [projects.gen-desk-tools]
-root = "G:/My Drive/gen-desk-tools"
+root = "${GEN_DESK_DEV_ROOT}/gen-desk-tools"
 default_mode = "gd_tools"
 
 [projects.gen-desk-tools.workspace]
-archive_dir = "C:/gen_desk_local/archive/gen-desk-tools"
-logs_dir = "C:/gen_desk_local/logs/gen-desk-tools"
-reports_dir = "C:/gen_desk_local/reports/gen-desk-tools"
-gtemp_dir = "C:/gen_desk_local/gtemp"
+archive_dir = "${GEN_DESK_LOCAL_ROOT}/archive/gen-desk-tools"
+logs_dir = "${GEN_DESK_LOCAL_ROOT}/logs/gen-desk-tools"
+reports_dir = "${GEN_DESK_LOCAL_ROOT}/reports/gen-desk-tools"
+gtemp_dir = "${GEN_DESK_LOCAL_ROOT}/gtemp"
 
 [projects.gen-desk-tools.mode_targets]
 gd_tools = ["src/gen_desk_tools", "tests/test_gen_desk_tools"]
@@ -205,4 +205,4 @@ config = "config/metrics.toml"
 sheet_id = "1zhzTF38osV3Nk2ce74kDHqf6JQ_1EXW8zEi0AXtm9k4"
 sheet_url = "https://docs.google.com/spreadsheets/d/1zhzTF38osV3Nk2ce74kDHqf6JQ_1EXW8zEi0AXtm9k4/edit?usp=drive_link"
 default_scopes = ["gd_tools"]
-pytest_basetemp = "C:/temp/pytest_gdt"
+pytest_basetemp = "${GEN_DESK_LOCAL_ROOT}/gtemp/pytest_gdt"

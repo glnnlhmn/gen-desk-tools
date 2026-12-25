@@ -52,7 +52,7 @@ from gen_desk_tools.core.workspace import (
 )
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.1.0+build.15"
+__version__ = "1.1.0+build.16"
 
 __all__ = [
     "run_intake",
@@ -223,8 +223,9 @@ def _resolve_gtemp_dir(
     """Resolve the destination directory for gtemp/ scratch headers.
 
     When explicit_root (--root) is passed, gtemp/ stays anchored under that root.
-    Otherwise, use configured workspace.gtemp_dir (defaulting to
-    C:/gen_desk_local/gtemp, then tempfile.gettempdir() if unset).
+    Otherwise, use configured workspace.gtemp_dir (expanding env vars and ~),
+    then $GEN_DESK_LOCAL_ROOT/gtemp, then DEFAULT_GTEMP_DIR if its parent exists,
+    and finally tempfile.gettempdir().
     """
     if explicit_root is not None:
         return (explicit_root / "gtemp").resolve()
@@ -232,7 +233,11 @@ def _resolve_gtemp_dir(
     ws = cfg.get("workspace", {})
     raw_gtemp = ws.get("gtemp_dir") if isinstance(ws, dict) else None
     if raw_gtemp and str(raw_gtemp).strip() and str(raw_gtemp).strip() != "gtemp":
-        return Path(str(raw_gtemp)).expanduser().resolve()
+        return Path(os.path.expandvars(str(raw_gtemp))).expanduser().resolve()
+
+    env_local_root = os.environ.get("GEN_DESK_LOCAL_ROOT", "").strip()
+    if env_local_root:
+        return (Path(os.path.expandvars(env_local_root)).expanduser() / "gtemp").resolve()
 
     if DEFAULT_GTEMP_DIR.parent.exists():
         return DEFAULT_GTEMP_DIR.resolve()
