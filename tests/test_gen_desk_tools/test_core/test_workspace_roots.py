@@ -14,12 +14,13 @@ import pytest
 
 from gen_desk_tools.core.workspace import (
     build_report_filename,
+    expand_path,
     resolve_operational_dir,
     resolve_report_path,
     resolve_workspace_root,
 )
 
-__version__ = "1.1.0+build.5"
+__version__ = "1.1.0+build.6"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints
@@ -143,6 +144,43 @@ def test_resolve_report_path_supports_relative_and_absolute_override_dir(tmp_pat
     abs_out = resolve_report_path(tmp_path, {}, "abs.json", override_dir=abs_dir)
     assert abs_out == abs_dir / "abs.json"
     assert abs_dir.is_dir()
+
+
+@pytest.mark.unit
+def test_expand_path_expands_env_vars(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify expand_path expands ${VAR} environment variables into a Path."""
+    monkeypatch.setenv("GEN_DESK_DEV_ROOT", str(tmp_path))
+    assert expand_path("${GEN_DESK_DEV_ROOT}/gen-desk") == tmp_path / "gen-desk"
+
+
+@pytest.mark.unit
+def test_resolve_workspace_root_expands_gen_desk_dev_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify resolve_workspace_root expands ${GEN_DESK_DEV_ROOT} in cfg_root."""
+    dev_root = tmp_path / "dev"
+    repo_dir = dev_root / "gen-desk"
+    repo_dir.mkdir(parents=True)
+    monkeypatch.setenv("GEN_DESK_DEV_ROOT", str(dev_root))
+
+    assert resolve_workspace_root(cfg_root="${GEN_DESK_DEV_ROOT}/gen-desk") == repo_dir.resolve()
+
+
+@pytest.mark.unit
+def test_resolve_operational_dir_expands_gen_desk_local_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify resolve_operational_dir expands ${GEN_DESK_LOCAL_ROOT} in workspace entries."""
+    local_root = tmp_path / "gen_desk_local"
+    monkeypatch.setenv("GEN_DESK_LOCAL_ROOT", str(local_root))
+    cfg = {"workspace": {"archive_dir": "${GEN_DESK_LOCAL_ROOT}/archive/gen-desk"}}
+
+    assert (
+        resolve_operational_dir(tmp_path, cfg, "archive_dir", "archive")
+        == (local_root / "archive" / "gen-desk").resolve()
+    )
 
 
 # ==========================================================================

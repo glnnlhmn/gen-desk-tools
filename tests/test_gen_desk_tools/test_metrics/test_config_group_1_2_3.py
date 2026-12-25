@@ -13,7 +13,7 @@ import pytest
 from gen_desk_tools.metrics import config as config_mod
 from gen_desk_tools.metrics.config import load_config, resolve_batches
 
-__version__ = "1.1.0+build.1"
+__version__ = "1.1.0+build.2"
 
 
 # ==========================================================================
@@ -384,3 +384,19 @@ def test_load_config_project_registry_overlay_and_batch_disables_sheets(
     (config_dir / "metrics.toml").unlink()
     cfg_no_files = load_config(project="demo", env={})
     assert cfg_no_files.config_path == proj_dir.resolve() / "config" / "metrics.toml"
+
+
+@pytest.mark.unit
+def test_resolve_path_setting_expands_gen_desk_local_root_and_anchors_relative(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify _resolve_path_setting expands ${GEN_DESK_LOCAL_ROOT} and anchors relative paths."""
+    local_root = tmp_path / "gen_desk_local"
+    monkeypatch.setenv("GEN_DESK_LOCAL_ROOT", str(local_root))
+
+    expanded = config_mod._resolve_path_setting(tmp_path, "${GEN_DESK_LOCAL_ROOT}/gtemp/pytest_gdt")
+    assert expanded == (local_root / "gtemp" / "pytest_gdt").resolve()
+
+    relative = config_mod._resolve_path_setting(tmp_path, "gtemp/pytest_tmp")
+    assert relative == tmp_path / "gtemp" / "pytest_tmp"

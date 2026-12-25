@@ -14,7 +14,7 @@ import pytest
 from gen_desk_tools.script_importer import intake as intake_mod
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 # ==========================================================================
 # GROUP 2: Core Logic & Happy Paths
@@ -46,6 +46,7 @@ def test_resolve_gtemp_dir_uses_configured_or_default_or_tempfile(
         == custom_gtemp.resolve()
     )
 
+    monkeypatch.delenv("GEN_DESK_LOCAL_ROOT", raising=False)
     missing_parent = tmp_path / "nonexistent_parent" / "gtemp"
     monkeypatch.setattr(intake_mod, "DEFAULT_GTEMP_DIR", missing_parent)
     assert (
@@ -75,6 +76,38 @@ def test_reroute_gtemp_destination_returns_gtemp_dir_for_bare_gtemp(tmp_path: Pa
 
     assert dest == gtemp_dir
     assert is_gtemp is True
+
+
+@pytest.mark.unit
+def test_resolve_gtemp_dir_expands_env_vars_in_config_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify workspace.gtemp_dir expands ${GEN_DESK_LOCAL_ROOT} before resolving."""
+    local_root = tmp_path / "local_hub"
+    monkeypatch.setenv("GEN_DESK_LOCAL_ROOT", str(local_root))
+
+    resolved = intake_mod._resolve_gtemp_dir(
+        {"workspace": {"gtemp_dir": "${GEN_DESK_LOCAL_ROOT}/gtemp"}},
+        None,
+    )
+    assert resolved == (local_root / "gtemp").resolve()
+
+
+@pytest.mark.unit
+def test_resolve_gtemp_dir_falls_back_to_gen_desk_local_root_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify GEN_DESK_LOCAL_ROOT/gtemp is used when workspace.gtemp_dir is unset or 'gtemp'."""
+    local_root = tmp_path / "env_local_hub"
+    monkeypatch.setenv("GEN_DESK_LOCAL_ROOT", str(local_root))
+
+    assert (
+        intake_mod._resolve_gtemp_dir({"workspace": {"gtemp_dir": "gtemp"}}, None)
+        == (local_root / "gtemp").resolve()
+    )
+    assert intake_mod._resolve_gtemp_dir({}, None) == (local_root / "gtemp").resolve()
 
 
 # ==========================================================================

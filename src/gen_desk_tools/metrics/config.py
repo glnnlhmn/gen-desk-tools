@@ -31,8 +31,9 @@ from typing import Any
 
 from gen_desk_tools.core.config import deep_merge, load_gdt_config, resolve_project_root
 from gen_desk_tools.core.logging import VERBOSE
+from gen_desk_tools.core.workspace import expand_path
 
-__version__ = "1.1.0+build.2"
+__version__ = "1.1.0+build.3"
 
 __all__ = [
     "BatchDefinition",
@@ -263,8 +264,8 @@ def _resolve_sync_sheets(
 
 
 def _resolve_path_setting(root: Path, raw_value: str) -> Path:
-    """Resolve an absolute path directly or anchor a relative path to root."""
-    candidate = Path(raw_value)
+    """Expand env vars/~ and resolve absolute paths directly or anchor relative ones to root."""
+    candidate = expand_path(raw_value)
     return candidate.resolve() if candidate.is_absolute() else (root / candidate)
 
 
